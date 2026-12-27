@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/exercises/:id.gif",
+      "destination": "/exercises/:id.webp"
+    },
+    {
+      "source": "/wear(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
