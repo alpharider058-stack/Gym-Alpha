@@ -434,13 +434,19 @@ export function RangesView({
             className="relative h-full w-full"
             style={{ transformStyle: "preserve-3d" }}
           >
-            <div
+            <motion.div
               className="absolute inset-0 flex items-center justify-center"
+              initial={false}
+              animate={{ opacity: view === "front" ? 1 : 0 }}
+              transition={{ duration: 0.18, delay: view === "front" ? 0.14 : 0.08, ease: "easeOut" }}
               style={{
                 backfaceVisibility: "hidden",
                 WebkitBackfaceVisibility: "hidden",
+                transform: "translateZ(1px)",
+                WebkitTransform: "translateZ(1px)",
                 pointerEvents: view === "front" ? "auto" : "none",
               }}
+              aria-hidden={view !== "front"}
             >
               <BodyMapSvg
                 view="front"
@@ -448,16 +454,21 @@ export function RangesView({
                 selectedMuscle={selectedMuscle}
                 onSelectMuscle={(id) => setSelectedMuscle(id)}
               />
-            </div>
+            </motion.div>
 
-            <div
+            <motion.div
               className="absolute inset-0 flex items-center justify-center"
+              initial={false}
+              animate={{ opacity: view === "back" ? 1 : 0 }}
+              transition={{ duration: 0.18, delay: view === "back" ? 0.14 : 0.08, ease: "easeOut" }}
               style={{
                 backfaceVisibility: "hidden",
                 WebkitBackfaceVisibility: "hidden",
-                transform: "rotateY(180deg)",
+                transform: "rotateY(180deg) translateZ(1px)",
+                WebkitTransform: "rotateY(180deg) translateZ(1px)",
                 pointerEvents: view === "back" ? "auto" : "none",
               }}
+              aria-hidden={view !== "back"}
             >
               <BodyMapSvg
                 view="back"
@@ -465,7 +476,7 @@ export function RangesView({
                 selectedMuscle={selectedMuscle}
                 onSelectMuscle={(id) => setSelectedMuscle(id)}
               />
-            </div>
+            </motion.div>
           </motion.div>
         </div>
       </section>
