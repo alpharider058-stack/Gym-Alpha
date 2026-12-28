@@ -16,6 +16,7 @@ import {
   TrendingUp,
   Watch,
 } from "lucide-react";
+import { LiquidSegmented } from "@/components/ui/LiquidSegmented";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import {
   areNotificationsEnabled,
@@ -202,7 +203,7 @@ export function ProfileView({
               }
               setEditingProfile((v) => !v);
             }}
-            className="min-h-[36px] rounded-full bg-[#141414] px-3.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#1c1c1e] active:scale-95"
+            className="liquid-glass-bar liquid-btn min-h-[36px] rounded-full px-4 text-[13px] font-semibold text-white"
           >
             {editingProfile ? "Cancelar" : "Editar"}
           </button>
@@ -305,7 +306,7 @@ export function ProfileView({
           </button>
         </div>
 
-        <div className="divide-y divide-white/[0.06] overflow-hidden rounded-[18px] bg-[#141414]">
+        <div className="divide-y divide-white/[0.06] overflow-hidden rounded-[18px] liquid-glass-bar">
           <button
             type="button"
             role="switch"
@@ -333,7 +334,7 @@ export function ProfileView({
               }`}
             >
               <span
-                className={`h-[24px] w-[24px] rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                className={`liquid-knob h-[24px] w-[24px] rounded-full bg-white shadow-sm ${
                   notifEnabled ? "translate-x-[20px]" : "translate-x-0"
                 }`}
               />
@@ -351,12 +352,12 @@ export function ProfileView({
             <button
               type="button"
               onClick={() => void handleOpenWearSheet()}
-              className={`min-h-[34px] shrink-0 rounded-full px-4 text-[12.5px] font-bold transition-transform active:scale-95 ${
+              className={`liquid-btn min-h-[34px] shrink-0 rounded-full px-4 text-[12.5px] font-bold shadow-[inset_0_0_0_1px_rgba(255,255,255,0.18)] ${
                 sync.status === "error"
                   ? "bg-[#f59e0b]/20 text-[#f59e0b]"
                   : sync.isPaired
                     ? "bg-[#30d158]/15 text-[#30d158]"
-                    : "bg-white text-black"
+                    : "bg-white/[0.16] text-white"
               }`}
             >
               {sync.status === "syncing"
@@ -372,57 +373,17 @@ export function ProfileView({
       </header>
 
       {/* Two mini-section tabs matching reference: Historial | Medidas */}
-      <div
-        role="tablist"
-        aria-label="Secciones de perfil"
-        className="grid grid-cols-2 border-b border-white/[0.08]"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeSubTab === "history"}
-          onClick={() => {
-            triggerHaptic(6);
-            setActiveSubTab("history");
-          }}
-          className={`relative flex items-center justify-center gap-2 py-2.5 text-[13.5px] font-medium transition-colors ${
-            activeSubTab === "history" ? "text-[#f5f5f7]" : "text-[#8e8e93]"
-          }`}
-        >
-          <Dumbbell className="h-4.5 w-4.5" strokeWidth={1.7} />
-          Historial
-          {activeSubTab === "history" && (
-            <motion.span
-              layoutId="profileSubTabLine"
-              className="absolute inset-x-0 bottom-0 h-0.5 bg-[#f5f5f7]"
-              transition={{ type: "spring", stiffness: 460, damping: 34 }}
-            />
-          )}
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeSubTab === "measurements"}
-          onClick={() => {
-            triggerHaptic(6);
-            setActiveSubTab("measurements");
-          }}
-          className={`relative flex items-center justify-center gap-2 py-2.5 text-[13.5px] font-medium transition-colors ${
-            activeSubTab === "measurements" ? "text-[#f5f5f7]" : "text-[#8e8e93]"
-          }`}
-        >
-          <TrendingUp className="h-4.5 w-4.5" strokeWidth={1.7} />
-          Medidas
-          {activeSubTab === "measurements" && (
-            <motion.span
-              layoutId="profileSubTabLine"
-              className="absolute inset-x-0 bottom-0 h-0.5 bg-[#f5f5f7]"
-              transition={{ type: "spring", stiffness: 460, damping: 34 }}
-            />
-          )}
-        </button>
-      </div>
+      <LiquidSegmented
+        label="Secciones de perfil"
+        fill
+        itemClass="min-h-[38px] text-[13.5px]"
+        items={[
+          { id: "history", label: <><Dumbbell className="h-4 w-4" strokeWidth={1.7} />Historial</> },
+          { id: "measurements", label: <><TrendingUp className="h-4 w-4" strokeWidth={1.7} />Medidas</> },
+        ]}
+        value={activeSubTab}
+        onChange={setActiveSubTab}
+      />
 
       {/* Sub-section Content */}
       {activeSubTab === "history" ? (

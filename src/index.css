@@ -362,3 +362,18 @@ input[type="number"] {
     animation-iteration-count: infinite !important;
   }
 }
+
+/* Liquid glass for standalone buttons and the reminder switch */
+.liquid-btn { position: relative; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.liquid-btn::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none; opacity: 0;
+  background: conic-gradient(from 20deg, #fff8, #ffd16688, #fff1 18%, #fff1 35%, #5cc8ff99, #fff8 55%, #c58bff88, #fff1 70%, #fff1 85%, #fff8);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  transition: opacity 160ms ease;
+}
+.liquid-btn:active { transform: scale(0.97); }
+.liquid-btn:active::after { opacity: 1; }
+.liquid-knob { transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), background-color 160ms ease; }
+[role="switch"]:active .liquid-knob { background-color: rgba(255, 255, 255, 0.45); box-shadow: inset 0 0 0 1px #fff, 0 2px 8px rgba(0, 0, 0, 0.3); scale: 1.2; }
+@media (prefers-reduced-motion: reduce) { .liquid-btn:active { transform: none; } .liquid-knob { transition: none; } }

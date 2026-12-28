@@ -13,6 +13,7 @@ import {
 import { BodyMapSvg } from "@/components/body/BodyMapSvg";
 import { MuscleMiniIcon, type MiniHighlight } from "@/components/ranks/MuscleMiniIcon";
 import { RankBadge } from "@/components/ranks/RankBadge";
+import { LiquidSegmented } from "@/components/ui/LiquidSegmented";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { ExerciseAnimation } from "@/components/workout/ExerciseAnimation";
 import { ExerciseDetailSheet } from "@/components/workout/ExerciseDetailSheet";
@@ -396,28 +397,13 @@ export function RangesView({
       {/* Centerpiece Anatomical Body Map + View Toggle */}
       <section className="relative flex flex-col items-center justify-center py-4">
         <div className="mb-2 flex w-full items-center justify-end px-0.5">
-          <div className="flex items-center gap-1 rounded-full bg-[#141414] p-0.5">
-            {(["front", "back"] as const).map((side) => {
-              const active = view === side;
-              return (
-                <button
-                  key={side}
-                  type="button"
-                  onClick={() => {
-                    if (!active) {
-                      triggerHaptic(7);
-                      setView(side);
-                    }
-                  }}
-                  className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition-colors ${
-                    active ? "bg-white text-black" : "text-[#8e8e93] hover:text-white"
-                  }`}
-                >
-                  {side === "front" ? "Frontal" : "Trasera"}
-                </button>
-              );
-            })}
-          </div>
+          <LiquidSegmented
+            label="Vista del cuerpo"
+            itemClass="min-h-[30px] px-3.5 text-[11.5px]"
+            items={[{ id: "front", label: "Frontal" }, { id: "back", label: "Trasera" }]}
+            value={view}
+            onChange={setView}
+          />
         </div>
 
         <button

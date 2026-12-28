@@ -15,6 +15,7 @@ import {
   Timer,
 } from "lucide-react";
 import { RankBadge } from "@/components/ranks/RankBadge";
+import { LiquidSegmented } from "@/components/ui/LiquidSegmented";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { EXERCISES, EXERCISE_MAP } from "@/data/exercises";
 import {
@@ -191,46 +192,14 @@ export function WorkoutView({
         </div>
 
         {/* Segmented control iOS style — borderless luminance elevation */}
-        <div
-          role="tablist"
-          aria-label="Secciones de entrenamiento"
-          className="native-ui-control relative grid grid-cols-2 rounded-full bg-[#141414] p-1"
-        >
-          {(
-            [
-              { id: "routines", label: "Mis Rutinas" },
-              { id: "exercises", label: "Ejercicios" },
-            ] as const
-          ).map((item) => {
-            const active = segment === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => {
-                  if (!active) {
-                    triggerHaptic(7);
-                    setSegment(item.id);
-                  }
-                }}
-                className={`relative z-10 min-h-[38px] rounded-full text-[13.5px] font-semibold transition-colors ${
-                  active ? "text-black" : "text-[#8e8e93]"
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="workoutSegmentPill"
-                    className="absolute inset-0 -z-10 rounded-full bg-white"
-                    transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                  />
-                )}
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
+        <LiquidSegmented
+          label="Secciones de entrenamiento"
+          fill
+          itemClass="min-h-[38px] text-[13.5px]"
+          items={[{ id: "routines", label: "Mis Rutinas" }, { id: "exercises", label: "Ejercicios" }]}
+          value={segment}
+          onChange={setSegment}
+        />
 
         {/* Resume active workout banner with live rest countdown */}
         {activeWorkout && (
@@ -615,59 +584,29 @@ export function WorkoutView({
             </div>
 
             {/* Horizontal muscle filter (mouse wheel + click-drag enabled) */}
-            <div
-              ref={filterScrollRef}
-              className="no-scrollbar -mx-4 flex cursor-grab gap-2 overflow-x-auto px-4 pb-1 active:cursor-grabbing"
-            >
-              <button
-                type="button"
-                onClick={() => setMuscleFilter("all")}
-                className={`shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                  muscleFilter === "all"
-                    ? "bg-white text-black"
-                    : "bg-[#141414] text-[#a1a1aa]"
-                }`}
-              >
-                Todos
-              </button>
-              {MUSCLE_LIST.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setMuscleFilter(m.id)}
-                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                    muscleFilter === m.id
-                      ? "bg-white text-black"
-                      : "bg-[#141414] text-[#a1a1aa]"
-                  }`}
-                >
-                  {m.name}
-                </button>
-              ))}
-            </div>
+            <LiquidSegmented
+              label="Músculos"
+              scroll
+              scrollRef={filterScrollRef}
+              itemClass="min-h-[32px] px-3.5 text-[12.5px]"
+              items={[{ id: "all" as const, label: "Todos" }, ...MUSCLE_LIST.map((m) => ({ id: m.id, label: m.name }))]}
+              value={muscleFilter}
+              onChange={setMuscleFilter}
+            />
 
             {/* Horizontal equipment filter */}
-            <div
-              ref={equipScrollRef}
-              className="no-scrollbar -mx-4 flex cursor-grab gap-1.5 overflow-x-auto px-4 pb-0.5 active:cursor-grabbing"
-            >
-              {(["all", "Máquina", "Barra", "Mancuernas", "Polea", "Peso corporal"] as const).map(
-                (eq) => (
-                  <button
-                    key={eq}
-                    type="button"
-                    onClick={() => setEquipmentFilter(eq)}
-                    className={`shrink-0 rounded-full px-3 py-1 text-[11.5px] font-medium transition-colors ${
-                      equipmentFilter === eq
-                        ? "bg-[#1c1c1e] text-white"
-                        : "bg-transparent text-[#8e8e93] hover:text-[#d4d4d8]"
-                    }`}
-                  >
-                    {eq === "all" ? "Todo equipo" : eq}
-                  </button>
-                ),
-              )}
-            </div>
+            <LiquidSegmented
+              label="Equipo"
+              scroll
+              scrollRef={equipScrollRef}
+              itemClass="min-h-[28px] px-3 text-[11.5px]"
+              items={(["all", "Máquina", "Barra", "Mancuernas", "Polea", "Peso corporal"] as const).map((eq) => ({
+                id: eq,
+                label: eq === "all" ? "Todo equipo" : eq,
+              }))}
+              value={equipmentFilter}
+              onChange={setEquipmentFilter}
+            />
 
             <p className="text-[12px] font-medium tabular-nums text-[#8e8e93]">
               {filteredExercises.length}{" "}
