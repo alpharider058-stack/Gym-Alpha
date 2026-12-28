@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { preloadAnatomyLabels } from "@/components/body/AnatomyFigure";
 import { CoachView } from "@/components/coach/CoachView";
+import { IntroSplash } from "@/components/layout/IntroSplash";
 import { TabBar } from "@/components/layout/TabBar";
 import { ProfileView } from "@/components/profile/ProfileView";
 import { RangesView } from "@/components/ranges/RangesView";
@@ -343,6 +344,7 @@ export function App() {
           )}
         </AnimatePresence>
       </div>
+      <IntroSplash />
     </div>
   );
 }
