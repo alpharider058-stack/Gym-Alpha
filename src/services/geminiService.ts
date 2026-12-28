@@ -76,13 +76,59 @@ function buildSystemInstruction(ctx: CoachContextPayload): string {
     })
     .join("\n");
 
+  // Compute real Personal Records (PRs) from workout history
+  const prMap = new Map<string, { name: string; weightKg: number; reps: number }>();
+  for (const w of ctx.recentWorkouts) {
+    for (const ex of w.exercises) {
+      for (const s of ex.sets) {
+        const prev = prMap.get(ex.exerciseId);
+        if (
+          !prev ||
+          s.weightKg > prev.weightKg ||
+          (s.weightKg === prev.weightKg && s.reps > prev.reps)
+        ) {
+          prMap.set(ex.exerciseId, {
+            name: ex.exerciseName,
+            weightKg: s.weightKg,
+            reps: s.reps,
+          });
+        }
+      }
+    }
+  }
+  const prsSummary =
+    Array.from(prMap.values())
+      .sort((a, b) => b.weightKg - a.weightKg)
+      .slice(0, 10)
+      .map((p) => `${p.name}: ${p.weightKg}kg x ${p.reps}`)
+      .join(", ") || "Sin PRs registrados aún.";
+
+  // Identify least recently trained muscles for smarter programming
+  const neglectedMuscles =
+    Object.values(ctx.muscleStatuses)
+      .sort((a, b) => {
+        const ta = a.lastTrainedAt ? new Date(a.lastTrainedAt).getTime() : 0;
+        const tb = b.lastTrainedAt ? new Date(b.lastTrainedAt).getTime() : 0;
+        return ta - tb;
+      })
+      .slice(0, 4)
+      .map((s) => {
+        const daysAgo = s.lastTrainedAt
+          ? Math.max(0, Math.floor((Date.now() - new Date(s.lastTrainedAt).getTime()) / 86400000))
+          : null;
+        return `${MUSCLES[s.muscleId].name} (${daysAgo === null ? "sin entrenar" : `hace ${daysAgo}d`})`;
+      })
+      .join(", ") || "Sin datos.";
+
   return [
     "Eres FORMA Coach, un entrenador de fuerza e hipertrofia minimalista, preciso y directo.",
     "Responde siempre en español natural, con párrafos breves y sin relleno ni entusiasmo artificial.",
-    "No uses emojis en exceso ni formato recargado. Prioriza recomendaciones concretas basadas en sobrecarga progresiva y fatiga.",
+    "No uses emojis en exceso ni formato recargado. Prioriza recomendaciones concretas basadas en sobrecarga progresiva, PRs reales y recuperación muscular.",
     "",
     `Perfil del usuario: ${ctx.profile.name}, peso corporal ${ctx.profile.bodyWeightKg} kg, meta semanal ${ctx.profile.weeklyGoalDays} días.`,
     `Rangos musculares actuales: ${rankSummary || "Sin datos aún."}`,
+    `Músculos menos trabajados recientemente (prioridad): ${neglectedMuscles}`,
+    `Récords personales (PRs): ${prsSummary}`,
     "Rutinas actuales:",
     routinesSummary || "- Ninguna todavía.",
     "Últimas sesiones:",

@@ -158,6 +158,7 @@ export interface ActiveWorkout {
   currentExerciseIndex: number;
   restEndsAt?: number | null;
   restTotalSeconds?: number;
+  isEphemeral?: boolean;
 }
 
 export interface RankUpgrade {

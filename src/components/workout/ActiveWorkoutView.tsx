@@ -1,8 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronLeft, ChevronRight, Plus, Timer, TrendingUp, Undo2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Plus, Search, Timer, TrendingUp, Undo2, X } from "lucide-react";
+import { BottomSheet } from "@/components/ui/BottomSheet";
+import { EXERCISES } from "@/data/exercises";
 import { MUSCLES } from "@/data/muscles";
 import { useWakeLock } from "@/hooks/useWakeLock";
+import {
+  cancelScheduledRestNotification,
+  scheduleRestNotification,
+  sendRestFinishedNotification,
+} from "@/services/notificationService";
 import type { ActiveWorkout, WorkoutSet } from "@/types/gym";
 import { formatClock, triggerHaptic } from "@/utils/format";
 import { ExerciseAnimation } from "./ExerciseAnimation";
@@ -27,6 +34,7 @@ interface ActiveWorkoutViewProps {
   onClearRest: () => void;
   onAddSet: (exerciseIndex: number) => void;
   onRemoveSet: (exerciseIndex: number, setId: string) => void;
+  onAddExercise: (exerciseId: string) => void;
   onFinish: () => void;
   onCancel: () => void;
   onMinimize: () => void;
@@ -43,6 +51,7 @@ export function ActiveWorkoutView({
   onClearRest,
   onAddSet,
   onRemoveSet,
+  onAddExercise,
   onFinish,
   onCancel,
   onMinimize,
@@ -51,6 +60,8 @@ export function ActiveWorkoutView({
 
   const [now, setNow] = useState(() => Date.now());
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerQuery, setPickerQuery] = useState("");
   const [overloadBanner, setOverloadBanner] = useState<{
     exerciseIndex: number;
     label: string;
@@ -75,17 +86,34 @@ export function ActiveWorkoutView({
   const restRemaining =
     restEndsAt !== null ? Math.max(0, Math.ceil((restEndsAt - now) / 1000)) : null;
 
-  // Auto-dismiss rest pill shortly after reaching 0
+  const notifiedRestEndsAtRef = useRef<number | null>(null);
+  const exercise = workout.exercises[workout.currentExerciseIndex];
+
+  // Schedule background notification & vibration for rest timer
+  useEffect(() => {
+    if (restEndsAt === null) {
+      cancelScheduledRestNotification();
+      return;
+    }
+    if (restEndsAt > Date.now()) {
+      scheduleRestNotification(restEndsAt, exercise?.exerciseName);
+    }
+    return () => cancelScheduledRestNotification();
+  }, [restEndsAt, exercise?.exerciseName]);
+
+  // Auto-dismiss rest pill shortly after reaching 0 and notify if not already fired
   useEffect(() => {
     if (restEndsAt === null) return;
     if (restRemaining === 0) {
-      triggerHaptic(35);
+      if (notifiedRestEndsAtRef.current !== restEndsAt) {
+        notifiedRestEndsAtRef.current = restEndsAt;
+        cancelScheduledRestNotification();
+        void sendRestFinishedNotification(exercise?.exerciseName);
+      }
       const t = window.setTimeout(() => onClearRest(), 1100);
       return () => window.clearTimeout(t);
     }
-  }, [restEndsAt, restRemaining, onClearRest]);
-
-  const exercise = workout.exercises[workout.currentExerciseIndex];
+  }, [restEndsAt, restRemaining, onClearRest, exercise?.exerciseName]);
   const completedTotalSets = useMemo(
     () =>
       workout.exercises.reduce(
@@ -99,10 +127,19 @@ export function ActiveWorkoutView({
     [workout.exercises],
   );
 
-  if (!exercise) return null;
+  const filteredExercises = useMemo(() => {
+    const q = pickerQuery.trim().toLowerCase();
+    if (!q) return EXERCISES;
+    return EXERCISES.filter(
+      (ex) =>
+        ex.name.toLowerCase().includes(q) ||
+        ex.equipment.toLowerCase().includes(q) ||
+        MUSCLES[ex.primaryMuscle].name.toLowerCase().includes(q),
+    );
+  }, [pickerQuery]);
 
   const isFirst = workout.currentExerciseIndex === 0;
-  const isLast = workout.currentExerciseIndex === workout.exercises.length - 1;
+  const isLast = workout.exercises.length === 0 || workout.currentExerciseIndex === workout.exercises.length - 1;
 
   const handleSetToggle = (setId: string) => {
     const res = onToggleSet(workout.currentExerciseIndex, setId);
@@ -138,7 +175,12 @@ export function ActiveWorkoutView({
           <p className="text-[13.5px] font-bold tracking-[-0.015em] text-white">
             {workout.routineName}
           </p>
-          <p className="tabular-nums text-[12px] font-semibold text-[#30d158]">{formatClock(elapsedSec)}</p>
+          <p className="tabular-nums text-[12px] font-semibold text-[#30d158]">
+            {formatClock(elapsedSec)}
+            {workout.isEphemeral && (
+              <span className="ml-1.5 font-medium text-[#8e8e93]">· Solo 1 vez</span>
+            )}
+          </p>
         </div>
 
         <button
@@ -150,32 +192,78 @@ export function ActiveWorkoutView({
         </button>
       </header>
 
-      {/* Progress dots */}
-      <div className="flex shrink-0 items-center gap-1.5 px-5 pt-3.5">
-        {workout.exercises.map((ex, idx) => {
-          const active = idx === workout.currentExerciseIndex;
-          const allDone = ex.sets.length > 0 && ex.sets.every((s) => s.completed);
-          return (
-            <button
-              key={ex.exerciseId}
-              type="button"
-              onClick={() => onChangeExercise(idx)}
-              aria-label={`Ir a ${ex.exerciseName}`}
-              className="h-1.5 flex-1 rounded-full transition-colors"
-              style={{
-                backgroundColor: active
-                  ? "#f5f5f7"
-                  : allDone
-                    ? "#30d158"
-                    : "rgba(255,255,255,0.12)",
-              }}
-            />
-          );
-        })}
+      {/* Progress dots + Add exercise button */}
+      <div className="flex shrink-0 items-center gap-2 px-5 pt-3.5">
+        <div className="flex flex-1 items-center gap-1.5">
+          {workout.exercises.map((ex, idx) => {
+            const active = idx === workout.currentExerciseIndex;
+            const allDone = ex.sets.length > 0 && ex.sets.every((s) => s.completed);
+            return (
+              <button
+                key={`${ex.exerciseId}-${idx}`}
+                type="button"
+                onClick={() => onChangeExercise(idx)}
+                aria-label={`Ir a ${ex.exerciseName}`}
+                className="h-1.5 flex-1 rounded-full transition-colors"
+                style={{
+                  backgroundColor: active
+                    ? "#f5f5f7"
+                    : allDone
+                      ? "#30d158"
+                      : "rgba(255,255,255,0.12)",
+                }}
+              />
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(6);
+            setPickerQuery("");
+            setPickerOpen(true);
+          }}
+          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1c1c1e] px-2.5 py-1 text-[11.5px] font-semibold text-[#e5e5ea] active:scale-95"
+        >
+          <Plus className="h-3 w-3" />
+          Ejercicio
+        </button>
       </div>
 
       {/* Main focused exercise area */}
       <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y px-5 pt-4 pb-6">
+        {!exercise ? (
+          <div className="flex h-full min-h-[320px] flex-col items-center justify-center rounded-[22px] bg-[#141414] px-6 py-10 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#30d158]/15 text-[#30d158]">
+              <Plus className="h-6 w-6" strokeWidth={2.2} />
+            </div>
+            <h2 className="mt-4 text-[20px] font-bold tracking-[-0.02em] text-white">
+              Entreno libre
+            </h2>
+            <p className="mt-1.5 max-w-[260px] text-[13.5px] font-medium text-[#8e8e93]">
+              Añade ejercicios, haz tus series y mira tus rangos al terminar. No se guardará en tu historial.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                setPickerQuery("");
+                setPickerOpen(true);
+              }}
+              className="mt-5 inline-flex min-h-[46px] items-center gap-2 rounded-full bg-white px-6 text-[14.5px] font-bold text-black transition-transform active:scale-95"
+            >
+              <Plus className="h-4 w-4" strokeWidth={2.4} />
+              Añadir ejercicio
+            </button>
+            <button
+              type="button"
+              onClick={onCancel}
+              className="mt-4 text-[13px] font-medium text-[#8e8e93] hover:text-white"
+            >
+              Cancelar
+            </button>
+          </div>
+        ) : (
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={exercise.exerciseId}
@@ -370,6 +458,7 @@ export function ActiveWorkoutView({
             </div>
           </motion.div>
         </AnimatePresence>
+        )}
       </main>
 
       {/* Persisted Compact Rest Timer Pill */}
@@ -448,6 +537,57 @@ export function ActiveWorkoutView({
           {!isLast && <ChevronRight className="h-4 w-4" />}
         </button>
       </footer>
+
+      {/* Exercise Picker Sheet for adding exercises on the fly */}
+      <BottomSheet
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        title="Añadir ejercicio"
+        maxHeightClass="max-h-[82dvh]"
+      >
+        <div className="space-y-3 pb-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8e8e93]" />
+            <input
+              type="search"
+              value={pickerQuery}
+              onChange={(e) => setPickerQuery(e.target.value)}
+              placeholder="Buscar ejercicio o músculo"
+              autoFocus
+              className="w-full rounded-[14px] bg-[#1c1c1e] py-2.5 pr-4 pl-10 text-[15px] text-white outline-none focus:ring-1 focus:ring-white/25"
+            />
+          </div>
+
+          <div className="divide-y divide-white/[0.06] overflow-hidden rounded-[16px] bg-[#1c1c1e]">
+            {filteredExercises.slice(0, 40).map((ex) => (
+              <button
+                key={ex.id}
+                type="button"
+                onClick={() => {
+                  onAddExercise(ex.id);
+                  setPickerOpen(false);
+                }}
+                className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors active:bg-white/[0.06]"
+              >
+                <ExerciseAnimation
+                  exerciseId={ex.id}
+                  exerciseName={ex.name}
+                  size="sm"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[14px] font-semibold text-white">
+                    {ex.name}
+                  </p>
+                  <p className="text-[11.5px] font-medium text-[#8e8e93]">
+                    {MUSCLES[ex.primaryMuscle].name} · {ex.equipment}
+                  </p>
+                </div>
+                <Plus className="h-4 w-4 shrink-0 text-[#30d158]" />
+              </button>
+            ))}
+          </div>
+        </div>
+      </BottomSheet>
     </motion.div>
   );
 }

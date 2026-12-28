@@ -361,3 +361,67 @@ export async function pushRemoteState(
     updatedAt: res.updated_at,
   };
 }
+
+/**
+ * Bidirectional real-time event channel for Wear OS companion sync
+ * (rest state, completed sets, live heart rate).
+ * Works across tabs/WebViews via BroadcastChannel and native Wear bridge hooks.
+ */
+export type WearSyncEvent =
+  | { type: "REST_STATE"; restEndsAt: number | null; restTotalSeconds: number }
+  | { type: "SET_COMPLETED"; exerciseId: string; setId: string; completed: boolean; weightKg?: number; reps?: number }
+  | { type: "HEART_RATE"; bpm: number; timestamp: number };
+
+const WEAR_CHANNEL_NAME = "forma.wear.bridge.v1";
+
+export function broadcastWearEvent(event: WearSyncEvent): void {
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      const ch = new BroadcastChannel(WEAR_CHANNEL_NAME);
+      ch.postMessage(event);
+      ch.close();
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("forma-wear-event", { detail: event }));
+      const bridge = (window as unknown as { FormaWearBridge?: { postMessage?: (msg: string) => void } })
+        .FormaWearBridge;
+      bridge?.postMessage?.(JSON.stringify(event));
+    }
+  } catch {
+    // Ignore channel errors on unsupported platforms
+  }
+}
+
+export function subscribeWearEvents(handler: (event: WearSyncEvent) => void): () => void {
+  let ch: BroadcastChannel | null = null;
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      ch = new BroadcastChannel(WEAR_CHANNEL_NAME);
+      ch.onmessage = (e: MessageEvent<WearSyncEvent>) => {
+        if (e.data && typeof e.data === "object" && "type" in e.data) {
+          handler(e.data);
+        }
+      };
+    }
+  } catch {
+    ch = null;
+  }
+
+  const onCustom = (e: Event) => {
+    const detail = (e as CustomEvent<WearSyncEvent>).detail;
+    if (detail && typeof detail === "object" && "type" in detail) {
+      handler(detail);
+    }
+  };
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("forma-wear-event", onCustom);
+  }
+
+  return () => {
+    ch?.close();
+    if (typeof window !== "undefined") {
+      window.removeEventListener("forma-wear-event", onCustom);
+    }
+  };
+}

@@ -25,6 +25,8 @@ export function App() {
     deleteRoutine,
     saveProposedRoutine,
     startRoutine,
+    startEphemeralWorkout,
+    addExerciseToActiveWorkout,
     setActiveExerciseIndex,
     updateActiveSet,
     toggleActiveSetComplete,
@@ -132,6 +134,11 @@ export function App() {
     [startRoutine],
   );
 
+  const handleStartFreeWorkout = useCallback(() => {
+    startEphemeralWorkout();
+    setWorkoutOverlayOpen(true);
+  }, [startEphemeralWorkout]);
+
   const handleFinishWorkout = useCallback(() => {
     const summary = finishActiveWorkout();
     setWorkoutOverlayOpen(false);
@@ -212,6 +219,7 @@ export function App() {
               defaultRestSeconds={state.profile.defaultRestSeconds ?? 90}
               progressEntries={state.progressEntries}
               onStartRoutine={handleStartRoutine}
+              onStartFreeWorkout={handleStartFreeWorkout}
               onResumeActive={() => setWorkoutOverlayOpen(true)}
               onOpenCoach={() => switchTab("coach")}
               onOpenProfile={() => switchTab("profile")}
@@ -298,6 +306,7 @@ export function App() {
               onClearRest={clearRestTimer}
               onAddSet={addSetToActiveExercise}
               onRemoveSet={removeSetFromActiveExercise}
+              onAddExercise={addExerciseToActiveWorkout}
               onFinish={handleFinishWorkout}
               onCancel={handleCancelWorkout}
               onMinimize={() => setWorkoutOverlayOpen(false)}

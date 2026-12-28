@@ -1,19 +1,6 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-} from "react";
-import {
-  animate,
-  motion,
-  useMotionValue,
-  useReducedMotion,
-  useSpring,
-} from "framer-motion";
-import { Award, Dumbbell, Sparkles, User } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useReducedMotion } from "framer-motion";
+import { LiftIcon, MedalIcon, PersonIcon, SparkIcon } from "./TabIcons";
 import type { TabId } from "@/types/gym";
 import { triggerHaptic } from "@/utils/format";
 
@@ -27,238 +14,173 @@ interface TabBarProps {
 const TABS: Array<{
   id: TabId;
   label: string;
-  Icon: typeof Award;
+  Icon: typeof MedalIcon;
 }> = [
-  { id: "ranges", label: "Rangos", Icon: Award },
-  { id: "workout", label: "Entrenar", Icon: Dumbbell },
-  { id: "coach", label: "Coach IA", Icon: Sparkles },
-  { id: "profile", label: "Perfil", Icon: User },
+  { id: "ranges", label: "Rangos", Icon: MedalIcon },
+  { id: "workout", label: "Entrenar", Icon: LiftIcon },
+  { id: "coach", label: "Coach IA", Icon: SparkIcon },
+  { id: "profile", label: "Perfil", Icon: PersonIcon },
 ];
 
-const PILL_SPRING = {
-  type: "spring",
-  stiffness: 420,
-  damping: 28,
-  mass: 0.72,
-} as const;
+const ROW = "absolute top-0 flex h-[66px]";
+const CELL = "flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-[3px] text-white";
 
-// Jelly physics: under-damped springs so the pill inflates, wobbles and settles.
-const JELLY_SCALE_SPRING = { stiffness: 520, damping: 12, mass: 0.45 };
-const JELLY_FOLLOW_SPRING = { stiffness: 620, damping: 19, mass: 0.4 };
-const INSTANT_SPRING = { stiffness: 1400, damping: 90, mass: 0.1 };
+export function TabBar({ activeTab, onChange, hasActiveWorkout = false, hiddenByKeyboard = false }: TabBarProps) {
+  const calm = useReducedMotion();
+  const activeIndex = Math.max(0, TABS.findIndex((tab) => tab.id === activeTab));
+  const [near, setNear] = useState(activeIndex);
 
-const HELD_SCALE_X = 1.08;
-const HELD_SCALE_Y = 1.2;
-const MAX_STRETCH = 0.18;
+  // Which icon is animating; n changes on every selection so the animation restarts.
+  const [play, setPlay] = useState({ i: -1, n: 0 });
+  const rowRef = useRef<HTMLDivElement>(null);
+  const lensRef = useRef<HTMLDivElement>(null);
+  const shineRef = useRef<HTMLDivElement>(null);
+  const copies = useRef<Array<HTMLDivElement | null>>([]);
+  const sel = useRef(activeIndex);
+  // x = lens centre, v = its speed, k = lift (0 pill, 1 lens), vk = lift speed
+  const m = useRef({ x: 0, v: 0, k: 0, vk: 0, target: 0, last: 0, raf: 0, near: activeIndex, pointer: null as number | null });
 
-export function TabBar({
-  activeTab,
-  onChange,
-  hasActiveWorkout = false,
-  hiddenByKeyboard = false,
-}: TabBarProps) {
-  const reduceMotion = useReducedMotion();
-  const activeIndex = Math.max(
-    0,
-    TABS.findIndex((tab) => tab.id === activeTab),
-  );
+  const slot = () => (rowRef.current?.offsetWidth ?? 0) / TABS.length;
+  const center = (i: number) => slot() * (i + 0.5);
 
-  const trackRef = useRef<HTMLDivElement>(null);
-  const [trackWidth, setTrackWidth] = useState(0);
-  const colW = trackWidth / TABS.length;
-  const maxPillX = Math.max(0, trackWidth - colW);
-
-  // Drag target x (follows the finger) and a springy follow for the visible pill.
-  const pillX = useMotionValue(0);
-  const pillVisualX = useSpring(
-    pillX,
-    reduceMotion ? INSTANT_SPRING : JELLY_FOLLOW_SPRING,
-  );
-
-  // Jelly scale: target values are driven by press, drag velocity and release.
-  const scaleXTarget = useMotionValue(1);
-  const scaleYTarget = useMotionValue(1);
-  const pillScaleX = useSpring(
-    scaleXTarget,
-    reduceMotion ? INSTANT_SPRING : JELLY_SCALE_SPRING,
-  );
-  const pillScaleY = useSpring(
-    scaleYTarget,
-    reduceMotion ? INSTANT_SPRING : JELLY_SCALE_SPRING,
-  );
-
-  const snapAnimRef = useRef<{ stop: () => void } | null>(null);
-  const dragRef = useRef<{
-    pointerId: number;
-    startClientX: number;
-    startPillX: number;
-  } | null>(null);
-  const lastMoveRef = useRef<{ t: number; x: number } | null>(null);
-  const stretchTimerRef = useRef<number | null>(null);
-  const hoverIndexRef = useRef<number | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
-
-  // Measure the tab track once mounted and keep it in sync on resize/rotation.
-  useLayoutEffect(() => {
-    const el = trackRef.current;
-    if (!el) return;
-
-    const measure = () => {
-      const next = el.getBoundingClientRect().width;
-      setTrackWidth((prev) => (Math.abs(prev - next) < 0.5 ? prev : next));
-    };
-
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
+  const draw = useCallback(() => {
+    const row = rowRef.current, lens = lensRef.current, s = m.current;
+    const w = slot();
+    if (!row || !lens || !w) return;
+    const L = Math.max(0, Math.min(1.15, s.k));
+    const stretch = Math.min(0.28, Math.abs(s.v) / 3500);
+    const lw = (w + L * w * 0.34) * (1 + stretch);
+    const lh = 58 + L * 26 - stretch * 20;
+    Object.assign(lens.style, {
+      width: `${lw}px`, height: `${lh}px`,
+      left: `${4 + s.x - lw / 2}px`, top: `${33 - lh / 2}px`,
+      background: L > 0.05 ? "rgba(128,128,140,.12)" : "rgba(0,0,0,.45)",
+    });
+    if (shineRef.current) shineRef.current.style.opacity = String(L);
+    copies.current.forEach((c, i) => {
+      if (!c?.parentElement) return;
+      const sx = 1 + L * (i ? 0.42 : 0.18), sy = 1 + L * (i ? 0.26 : 0.18);
+      c.style.width = `${row.offsetWidth}px`;
+      c.style.transform = `translate(${lw / 2 - s.x * sx}px,${lh / 2 - 33 * sy}px) scale(${sx},${sy})`;
+      c.parentElement.style.opacity = String(Math.min(1, L * 3));
+    });
+    const a = s.x - lw / 2, b = s.x + lw / 2;
+    const mask = L > 0.02 ? `linear-gradient(90deg,#000 ${a}px,transparent ${a}px,transparent ${b}px,#000 ${b}px)` : "none";
+    row.style.maskImage = mask;
+    row.style.setProperty("-webkit-mask-image", mask);
+    const n = Math.max(0, Math.min(TABS.length - 1, Math.floor(s.x / w)));
+    if (n !== s.near) {
+      s.near = n;
+      setNear(n);
+      if (s.pointer !== null) triggerHaptic(5);
+    }
   }, []);
 
-  const snapPill = useCallback(
-    (index: number) => {
-      if (colW <= 0) return;
-      snapAnimRef.current?.stop();
-      const target = index * colW;
-      if (reduceMotion) {
-        pillX.set(target);
-        return;
-      }
-      snapAnimRef.current = animate(pillX, target, PILL_SPRING);
-    },
-    [colW, pillX, reduceMotion],
-  );
-
-  const setHeldShape = useCallback(() => {
-    scaleXTarget.set(reduceMotion ? 1 : HELD_SCALE_X);
-    scaleYTarget.set(reduceMotion ? 1 : HELD_SCALE_Y);
-  }, [reduceMotion, scaleXTarget, scaleYTarget]);
-
-  const resetShape = useCallback(() => {
-    if (stretchTimerRef.current !== null) {
-      window.clearTimeout(stretchTimerRef.current);
-      stretchTimerRef.current = null;
+  const go = useCallback(() => {
+    const s = m.current;
+    if (calm) {
+      s.x = s.target; s.v = s.k = s.vk = 0;
+      draw();
+      return;
     }
-    scaleXTarget.set(1);
-    scaleYTarget.set(1);
-  }, [scaleXTarget, scaleYTarget]);
-
-  // Keep the pill aligned with the active tab (or settle it after a drag).
-  useEffect(() => {
-    if (dragging) return;
-    snapPill(activeIndex);
-  }, [activeIndex, colW, dragging, snapPill]);
-
-  useEffect(
-    () => () => {
-      snapAnimRef.current?.stop();
-      if (stretchTimerRef.current !== null) {
-        window.clearTimeout(stretchTimerRef.current);
-      }
-    },
-    [],
-  );
-
-  const handlePillPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (dragRef.current || colW <= 0) return;
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    e.preventDefault();
-    snapAnimRef.current?.stop();
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Pointer capture is not available for every pointer type.
-    }
-    dragRef.current = {
-      pointerId: e.pointerId,
-      startClientX: e.clientX,
-      startPillX: Math.min(maxPillX, Math.max(0, pillX.get())),
+    if (s.raf) return;
+    s.last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.032, (now - s.last) / 1000 || 0.016);
+      s.last = now;
+      const down = s.pointer !== null;
+      const goal = down || Math.abs(s.target - s.x) > 6 ? 1 : 0;
+      s.v += ((s.target - s.x) * (down ? 600 : 260) - s.v * (down ? 42 : 24)) * dt;
+      s.x += s.v * dt;
+      s.vk += ((goal - s.k) * 380 - s.vk * 24) * dt;
+      s.k += s.vk * dt;
+      const done = !down && Math.abs(s.target - s.x) < 0.3 && Math.abs(s.v) < 3 && Math.abs(s.k) < 0.005 && Math.abs(s.vk) < 0.05;
+      if (done) { s.x = s.target; s.v = s.k = s.vk = 0; }
+      draw();
+      s.raf = done ? 0 : requestAnimationFrame(tick);
     };
-    lastMoveRef.current = { t: performance.now(), x: e.clientX };
-    hoverIndexRef.current = activeIndex;
-    setDragIndex(activeIndex);
-    setDragging(true);
-    setHeldShape();
-    triggerHaptic(4);
+    s.raf = requestAnimationFrame(tick);
+  }, [calm, draw]);
+
+  // Place the pill on first measure and after resize or rotation.
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const place = () => {
+      m.current.x = m.current.target = center(sel.current);
+      draw();
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [draw]);
+
+  // Follow tab changes made elsewhere in the app.
+  useEffect(() => {
+    if (sel.current !== activeIndex) setPlay((p) => ({ i: activeIndex, n: p.n + 1 }));
+    sel.current = activeIndex;
+    if (m.current.pointer !== null) return;
+    m.current.target = center(activeIndex);
+    go();
+  }, [activeIndex, go]);
+
+  useEffect(() => () => {
+    cancelAnimationFrame(m.current.raf);
+    m.current.raf = 0;
+  }, [go]);
+
+  const at = (clientX: number) => {
+    const rect = rowRef.current!.getBoundingClientRect();
+    return Math.max(slot() / 2, Math.min(rect.width - slot() / 2, clientX - rect.left));
   };
 
-  const handlePillPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId || colW <= 0) return;
-
-    const now = performance.now();
-    const last = lastMoveRef.current;
-    const dt = last ? Math.max(4, now - last.t) : 16;
-    const velocity = last ? (e.clientX - last.x) / dt : 0; // px per ms
-    lastMoveRef.current = { t: now, x: e.clientX };
-
-    const nextX = Math.min(
-      maxPillX,
-      Math.max(0, drag.startPillX + (e.clientX - drag.startClientX)),
-    );
-    pillX.set(nextX);
-
-    // Stretch with drag speed and squash slightly the other axis, like jelly.
-    const stretch = Math.min(MAX_STRETCH, Math.abs(velocity) * 0.055);
-    scaleXTarget.set(HELD_SCALE_X + stretch);
-    scaleYTarget.set(HELD_SCALE_Y - stretch * 0.55);
-    if (stretchTimerRef.current !== null) {
-      window.clearTimeout(stretchTimerRef.current);
-    }
-    stretchTimerRef.current = window.setTimeout(() => {
-      stretchTimerRef.current = null;
-      if (dragRef.current) {
-        scaleXTarget.set(HELD_SCALE_X);
-        scaleYTarget.set(HELD_SCALE_Y);
-      }
-    }, 90);
-
-    const nextIndex = Math.min(
-      TABS.length - 1,
-      Math.max(0, Math.round(nextX / colW)),
-    );
-    if (hoverIndexRef.current !== nextIndex) {
-      hoverIndexRef.current = nextIndex;
-      setDragIndex(nextIndex);
-      triggerHaptic(5);
-    }
-  };
-
-  const endPillDrag = (
-    e: ReactPointerEvent<HTMLDivElement>,
-    cancelled: boolean,
-  ) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    dragRef.current = null;
-    lastMoveRef.current = null;
-    try {
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      }
-    } catch {
-      // Ignore capture release errors.
-    }
-
-    const targetIndex = cancelled
-      ? activeIndex
-      : (hoverIndexRef.current ?? activeIndex);
-    hoverIndexRef.current = null;
-    setDragIndex(null);
-    setDragging(false);
-    // Back to normal size with a bouncy settle.
-    resetShape();
-
-    if (!cancelled && targetIndex !== activeIndex) {
+  const select = (i: number, animate = true) => {
+    if (animate) setPlay((p) => ({ i, n: p.n + 1 }));
+    m.current.target = center(i);
+    go();
+    if (i !== sel.current) {
+      sel.current = i;
       triggerHaptic(8);
-      onChange(TABS[targetIndex].id);
+      onChange(TABS[i].id);
     }
   };
 
-  // The tab under the pill previews as selected while dragging.
-  const highlightedIndex =
-    dragging && dragIndex !== null ? dragIndex : activeIndex;
+  const onPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
+    if (m.current.pointer !== null || (e.pointerType === "mouse" && e.button !== 0)) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    m.current.pointer = e.pointerId;
+    m.current.target = at(e.clientX);
+    triggerHaptic(4);
+    go();
+  };
+  const onPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
+    if (m.current.pointer !== e.pointerId) return;
+    m.current.target = at(e.clientX);
+    go();
+  };
+  const onPointerEnd = (e: ReactPointerEvent<HTMLElement>, cancelled: boolean) => {
+    if (m.current.pointer !== e.pointerId) return;
+    m.current.pointer = null;
+    select(cancelled ? sel.current : Math.floor(at(e.clientX) / slot()), !cancelled);
+  };
+
+  const content = ({ id, label, Icon }: (typeof TABS)[number], index: number) => (
+    <>
+      <span className="relative flex items-center justify-center">
+        <span key={play.i === index ? play.n : 0} className={`flex ${play.i === index ? `tab-anim-${id}` : ""}`}>
+          <Icon className="h-[27px] w-[27px]" strokeWidth={1.8} fill={near === index ? "currentColor" : "none"} />
+        </span>
+                    {id === "workout" && hasActiveWorkout && (
+                      <span
+                        className="absolute -top-0.5 -right-1.5 h-2 w-2 rounded-full bg-[#30d158] ring-2 ring-[#141414]"
+                        aria-label="Entreno en curso"
+                      />
+                    )}
+      </span>
+      <span className="text-[11px] font-semibold leading-none">{label}</span>
+    </>
+  );
 
   return (
     <div
@@ -271,83 +193,41 @@ export function TabBar({
     >
       <nav
         aria-label="Navegación principal"
-        className={`liquid-glass-bar native-ui-control relative w-full max-w-[396px] rounded-full p-1.5 ${
+        className={`native-ui-control relative h-[66px] w-full max-w-[396px] cursor-pointer touch-none ${
           hiddenByKeyboard ? "pointer-events-none" : "pointer-events-auto"
         }`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={(e) => onPointerEnd(e, false)}
+        onPointerCancel={(e) => onPointerEnd(e, true)}
       >
-        <div ref={trackRef} className="relative z-10 grid grid-cols-4 items-center">
-          {trackWidth > 0 && (
-            <>
-              {/* Sliding selection pill — jelly-scaled, placed from the measured column width */}
-              <motion.div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 z-0"
-                style={{ width: colW, x: pillVisualX }}
-              >
-                <motion.span
-                  className={`liquid-glass-pill absolute inset-x-[3px] inset-y-[3px] block rounded-full ${
-                    dragging ? "liquid-glass-pill-dragging" : ""
-                  }`}
-                  style={{ scaleX: pillScaleX, scaleY: pillScaleY }}
-                />
-              </motion.div>
-
-              {/* Invisible drag handle over the pill — press, move and release to pick a tab */}
-              <motion.div
-                aria-hidden="true"
-                className="native-ui-control absolute inset-y-[3px] left-0 z-20 cursor-grab touch-none select-none active:cursor-grabbing"
-                style={{ width: colW, x: pillX }}
-                onPointerDown={handlePillPointerDown}
-                onPointerMove={handlePillPointerMove}
-                onPointerUp={(e) => endPillDrag(e, false)}
-                onPointerCancel={(e) => endPillDrag(e, true)}
-              >
-                <span className="absolute inset-x-[3px] inset-y-0 rounded-full" />
-              </motion.div>
-            </>
-          )}
-
-          {TABS.map(({ id, label, Icon }, index) => {
-            const isActive = activeTab === id;
-            const isHighlighted = highlightedIndex === index;
-            return (
-              <button
-                key={id}
-                type="button"
-                tabIndex={hiddenByKeyboard ? -1 : 0}
-                aria-current={isActive ? "page" : undefined}
-                onClick={() => {
-                  if (!isActive) {
-                    triggerHaptic(7);
-                    onChange(id);
-                  }
-                }}
-                className={`group relative z-10 flex min-h-[52px] flex-col items-center justify-center rounded-full px-1 transition-colors ${
-                  isHighlighted
-                    ? "text-white"
-                    : "text-[#9b9ba4] hover:text-[#d4d4d8]"
-                }`}
-              >
-                <span className="flex flex-col items-center justify-center gap-0.5 transition-transform duration-150 ease-out group-active:scale-[0.92]">
-                  <span className="relative flex items-center justify-center">
-                    <Icon
-                      className="h-[21px] w-[21px]"
-                      strokeWidth={isHighlighted ? 2.25 : 1.7}
-                    />
-                    {id === "workout" && hasActiveWorkout && (
-                      <span
-                        className="absolute -top-0.5 -right-1.5 h-2 w-2 rounded-full bg-[#30d158] ring-2 ring-[#141414]"
-                        aria-label="Entreno en curso"
-                      />
-                    )}
-                  </span>
-                  <span className="text-[10.5px] font-semibold tracking-[0.005em]">
-                    {label}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
+        <div aria-hidden="true" className="liquid-glass-bar absolute inset-0 rounded-full" />
+        <div ref={lensRef} aria-hidden="true" className="pointer-events-none absolute overflow-hidden rounded-full">
+          {["liquid-lens-core", "liquid-lens-rim"].map((layer, i) => (
+            <div key={layer} className={`absolute inset-0 ${layer}`}>
+              <div ref={(el) => { copies.current[i] = el; }} className={`${ROW} left-0 origin-top-left`}>
+                {TABS.map((tab, index) => (
+                  <span key={tab.id} className={CELL}>{content(tab, index)}</span>
+                ))}
+              </div>
+            </div>
+          ))}
+          <div ref={shineRef} className="liquid-lens-shine" />
+        </div>
+        <div ref={rowRef} className={`${ROW} inset-x-1`}>
+          {TABS.map((tab, index) => (
+            <button
+              key={tab.id}
+              type="button"
+              tabIndex={hiddenByKeyboard ? -1 : 0}
+              aria-current={activeTab === tab.id ? "page" : undefined}
+              // Pointer input is handled by the bar; this covers keyboard and screen readers.
+              onClick={(e) => { if (e.detail === 0) select(index); }}
+              className={`${CELL} rounded-full`}
+            >
+              {content(tab, index)}
+            </button>
+          ))}
         </div>
       </nav>
     </div>

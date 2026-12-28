@@ -2,6 +2,7 @@ import type { ProgressEntry, WorkoutSession } from "@/types/gym";
 
 const LAST_WORKOUT_REMINDER_KEY = "forma.notif.lastWorkoutDate";
 const LAST_MEASURE_REMINDER_KEY = "forma.notif.lastMeasureTs";
+const MEASURE_WEEKDAY_KEY = "forma.notif.measureWeekday";
 const ENABLED_KEY = "forma.notif.enabled";
 
 export function isNotificationSupported(): boolean {
@@ -43,11 +44,12 @@ export async function requestNotificationPermission(): Promise<
 async function showLocalNotification(title: string, body: string, tag: string): Promise<void> {
   if (!isNotificationSupported() || Notification.permission !== "granted") return;
 
-  const options: NotificationOptions = {
+  const options: NotificationOptions & { vibrate?: number[] } = {
     body,
     icon: "/pwa-192x192.png",
     badge: "/pwa-192x192.png",
     tag,
+    vibrate: [200, 100, 200],
   };
 
   try {
@@ -69,18 +71,56 @@ async function showLocalNotification(title: string, body: string, tag: string): 
   }
 }
 
+let restTimerId: number | null = null;
+
+export function cancelScheduledRestNotification(): void {
+  if (restTimerId !== null) {
+    window.clearTimeout(restTimerId);
+    restTimerId = null;
+  }
+}
+
+export async function sendRestFinishedNotification(exerciseName?: string): Promise<void> {
+  try {
+    if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+      navigator.vibrate([200, 100, 200, 100, 300]);
+    }
+  } catch {
+    // Ignore vibration errors
+  }
+
+  const body = exerciseName
+    ? `Descanso terminado. Siguiente serie de ${exerciseName}.`
+    : "Descanso terminado. ¡A por la siguiente serie!";
+
+  await showLocalNotification("FORMA · Descanso finalizado", body, "forma-rest-timer");
+}
+
+export function scheduleRestNotification(restEndsAt: number, exerciseName?: string): void {
+  cancelScheduledRestNotification();
+  const delay = restEndsAt - Date.now();
+  if (delay <= 0) return;
+  restTimerId = window.setTimeout(() => {
+    restTimerId = null;
+    void sendRestFinishedNotification(exerciseName);
+  }, delay);
+}
+
 export async function sendTestNotification(): Promise<void> {
   await showLocalNotification(
     "FORMA · Recordatorios activos",
-    "Te avisaremos cuando toque entrenar y cada semana para registrar tu peso y foto.",
+    "Te avisaremos cada 2 días si no has entrenado y cada semana el mismo día para tu peso y foto.",
     "forma-test",
   );
 }
 
 /**
  * Evaluates reminder conditions locally when the app opens or returns to foreground:
- * 1. Daily workout reminder: if >= 1 full calendar day passed since the last workout (once per day).
- * 2. Weekly measurements & photo reminder: if >= 7 days passed since the last progress entry.
+ * 1. Workout reminder: every 2 days if the user hasn't trained (daysSince >= 2).
+ * 2. Weekly measurements & photo reminder: every 7 days on the same weekday.
+ *
+ * NOTE: A pure client-side PWA cannot wake up the device when completely closed
+ * without a backend Web Push server (VAPID). These checks run on app open / foreground resume.
  */
 export async function checkAndSendReminders(
   workouts: WorkoutSession[],
@@ -93,7 +133,7 @@ export async function checkAndSendReminders(
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const ONE_DAY = 86400000;
 
-  // 1. Daily reminder for missed training day
+  // 1. Workout reminder every 2 days if no training occurred
   try {
     const lastSentDate = window.localStorage.getItem(LAST_WORKOUT_REMINDER_KEY);
     if (lastSentDate !== todayKey && workouts.length > 0) {
@@ -104,12 +144,10 @@ export async function checkAndSendReminders(
         const wd = new Date(newestWorkoutTs);
         const workoutDayStart = new Date(wd.getFullYear(), wd.getMonth(), wd.getDate()).getTime();
         const daysSince = Math.round((startOfToday - workoutDayStart) / ONE_DAY);
-        if (daysSince >= 1) {
+        if (daysSince >= 2) {
           await showLocalNotification(
             "Hora de entrenar",
-            daysSince === 1
-              ? "Ayer descansaste. ¿Vamos a por la sesión de hoy?"
-              : `Llevas ${daysSince} días sin entrenar. Mantén viva tu racha.`,
+            `Llevas ${daysSince} días sin entrenar. ¿Vamos a por la sesión de hoy?`,
             "forma-workout-reminder",
           );
           window.localStorage.setItem(LAST_WORKOUT_REMINDER_KEY, todayKey);
@@ -120,10 +158,24 @@ export async function checkAndSendReminders(
     // Ignore
   }
 
-  // 2. Weekly reminder for weight & progress photo
+  // 2. Weekly reminder on the same weekday for weight & progress photo
   try {
+    let targetWeekdayRaw = window.localStorage.getItem(MEASURE_WEEKDAY_KEY);
+    if (targetWeekdayRaw === null) {
+      const fallbackDay =
+        progressEntries.length > 0
+          ? new Date(progressEntries[0].date).getDay()
+          : now.getDay();
+      targetWeekdayRaw = String(Number.isNaN(fallbackDay) ? now.getDay() : fallbackDay);
+      window.localStorage.setItem(MEASURE_WEEKDAY_KEY, targetWeekdayRaw);
+    }
+    const targetWeekday = Number(targetWeekdayRaw);
+    const isTargetDay = now.getDay() === targetWeekday;
+
     const lastMeasureRemTs = Number(window.localStorage.getItem(LAST_MEASURE_REMINDER_KEY) || "0");
-    if (Date.now() - lastMeasureRemTs >= 7 * ONE_DAY) {
+    const elapsedSinceLastRem = Date.now() - lastMeasureRemTs;
+
+    if ((isTargetDay && elapsedSinceLastRem >= 6 * ONE_DAY) || elapsedSinceLastRem >= 8 * ONE_DAY) {
       const newestEntryTs =
         progressEntries.length > 0
           ? Math.max(
@@ -138,7 +190,7 @@ export async function checkAndSendReminders(
       if (daysSinceMeasure >= 7) {
         await showLocalNotification(
           "Revisión semanal",
-          "Registra tu peso actual y sube una foto en Medidas para seguir tu progreso.",
+          "Actualiza tu peso y sube una foto en Medidas para seguir tu progreso.",
           "forma-measure-reminder",
         );
         window.localStorage.setItem(LAST_MEASURE_REMINDER_KEY, String(Date.now()));

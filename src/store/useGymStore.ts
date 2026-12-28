@@ -480,6 +480,54 @@ export function useGymStore() {
     markLocalChange({ activeWorkout: true });
   }, [markLocalChange]);
 
+  const startEphemeralWorkout = useCallback(() => {
+    const active: ActiveWorkout = {
+      routineId: "ephemeral",
+      routineName: "Entreno libre",
+      startedAt: new Date().toISOString(),
+      exercises: [],
+      currentExerciseIndex: 0,
+      restEndsAt: null,
+      restTotalSeconds: 0,
+      isEphemeral: true,
+    };
+    triggerHaptic(14);
+    setState((prev) => ({ ...prev, activeWorkout: active }));
+  }, []);
+
+  const addExerciseToActiveWorkout = useCallback(
+    (exerciseId: string) => {
+      const def = EXERCISE_MAP[exerciseId];
+      if (!def) return;
+      setState((prev) => {
+        if (!prev.activeWorkout) return prev;
+        const newEx: ActiveWorkoutExercise = {
+          exerciseId: def.id,
+          exerciseName: def.name,
+          primaryMuscle: def.primaryMuscle,
+          secondaryMuscles: def.secondaryMuscles,
+          sets: Array.from({ length: 3 }, () => ({
+            id: createId("set"),
+            weightKg: 0,
+            reps: 10,
+            completed: false,
+          })),
+        };
+        const exercises = [...prev.activeWorkout.exercises, newEx];
+        return {
+          ...prev,
+          activeWorkout: {
+            ...prev.activeWorkout,
+            exercises,
+            currentExerciseIndex: exercises.length - 1,
+          },
+        };
+      });
+      triggerHaptic(8);
+    },
+    [],
+  );
+
   const setActiveExerciseIndex = useCallback(
     (index: number) => {
       setState((prev) => {
@@ -856,6 +904,13 @@ export function useGymStore() {
     trainedMuscles.sort((a, b) => Number(b.upgraded) - Number(a.upgraded));
 
     setState((prev) => {
+      if (active.isEphemeral) {
+        return {
+          ...prev,
+          activeWorkout: null,
+        };
+      }
+
       const updatedRoutines = prev.routines.map((r) => {
         if (r.id !== active.routineId) return r;
         return {
@@ -880,7 +935,9 @@ export function useGymStore() {
     });
 
     triggerHaptic(28);
-    markLocalChange({ activeWorkout: true });
+    if (!active.isEphemeral) {
+      markLocalChange({ activeWorkout: true });
+    }
     return {
       session,
       rankUpgrades,
@@ -979,6 +1036,8 @@ export function useGymStore() {
     deleteRoutine,
     saveProposedRoutine,
     startRoutine,
+    startEphemeralWorkout,
+    addExerciseToActiveWorkout,
     setActiveExerciseIndex,
     updateActiveSet,
     toggleActiveSetComplete,

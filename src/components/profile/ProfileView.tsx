@@ -308,8 +308,10 @@ export function ProfileView({
         <div className="divide-y divide-white/[0.06] overflow-hidden rounded-[18px] bg-[#141414]">
           <button
             type="button"
+            role="switch"
+            aria-checked={notifEnabled}
             onClick={() => void handleToggleNotifications()}
-            className="flex min-h-[46px] w-full items-center justify-between px-4 text-[13.5px] font-medium text-white transition-colors active:bg-[#1c1c1e]"
+            className="flex min-h-[54px] w-full items-center justify-between gap-3 px-4 text-left text-[13.5px] font-medium text-white transition-colors active:bg-[#1c1c1e]"
           >
             <span className="flex items-center gap-2.5">
               {notifEnabled ? (
@@ -317,22 +319,28 @@ export function ProfileView({
               ) : (
                 <BellOff className="h-4 w-4 text-[#8e8e93]" strokeWidth={1.8} />
               )}
-              Recordatorios (diario + semanal)
+              <span>
+                <span className="block leading-tight">Recordatorios</span>
+                <span className="block text-[11px] font-normal text-[#8e8e93]">
+                  Entreno cada 2 días · Peso y foto semanal
+                </span>
+              </span>
             </span>
             <span
-              className={`text-[12px] font-semibold ${
-                notifEnabled ? "text-[#30d158]" : "text-[#8e8e93]"
+              aria-hidden="true"
+              className={`relative inline-flex h-[28px] w-[48px] shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ${
+                notifEnabled ? "bg-[#30d158]" : "bg-white/[0.16]"
               }`}
             >
-              {notifEnabled ? "Activos" : "Activar"}
+              <span
+                className={`h-[24px] w-[24px] rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                  notifEnabled ? "translate-x-[20px]" : "translate-x-0"
+                }`}
+              />
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => void handleOpenWearSheet()}
-            className="flex min-h-[46px] w-full items-center justify-between px-4 text-[13.5px] font-medium text-white transition-colors active:bg-[#1c1c1e]"
-          >
+          <div className="flex min-h-[54px] w-full items-center justify-between gap-3 px-4 text-[13.5px] font-medium text-white">
             <span className="flex items-center gap-2.5">
               <Watch
                 className={`h-4 w-4 ${sync.isPaired ? "text-[#30d158]" : "text-[#a1a1aa]"}`}
@@ -340,13 +348,15 @@ export function ProfileView({
               />
               Reloj Wear OS
             </span>
-            <span
-              className={`text-[12px] font-semibold ${
+            <button
+              type="button"
+              onClick={() => void handleOpenWearSheet()}
+              className={`min-h-[34px] shrink-0 rounded-full px-4 text-[12.5px] font-bold transition-transform active:scale-95 ${
                 sync.status === "error"
-                  ? "text-[#f59e0b]"
+                  ? "bg-[#f59e0b]/20 text-[#f59e0b]"
                   : sync.isPaired
-                    ? "text-[#30d158]"
-                    : "text-[#8e8e93]"
+                    ? "bg-[#30d158]/15 text-[#30d158]"
+                    : "bg-white text-black"
               }`}
             >
               {sync.status === "syncing"
@@ -356,8 +366,8 @@ export function ProfileView({
                   : sync.isPaired
                     ? "Conectado"
                     : "Vincular"}
-            </span>
-          </button>
+            </button>
+          </div>
         </div>
       </header>
 

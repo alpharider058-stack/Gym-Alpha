@@ -46,6 +46,7 @@ interface WorkoutViewProps {
   defaultRestSeconds: number;
   progressEntries: ProgressEntry[];
   onStartRoutine: (routine: Routine) => void;
+  onStartFreeWorkout: () => void;
   onResumeActive: () => void;
   onOpenCoach?: () => void;
   onOpenProfile?: () => void;
@@ -63,6 +64,7 @@ export function WorkoutView({
   defaultRestSeconds,
   progressEntries,
   onStartRoutine,
+  onStartFreeWorkout,
   onResumeActive,
   onOpenCoach,
   onOpenProfile,
@@ -139,8 +141,29 @@ export function WorkoutView({
     return diff;
   }, [progressEntries]);
 
-  const heroRoutine = routines[0] ?? null;
-  const secondaryRoutines = routines.slice(1);
+  const { heroRoutine, secondaryRoutines } = useMemo(() => {
+    if (routines.length === 0) {
+      return { heroRoutine: null, secondaryRoutines: [] as Routine[] };
+    }
+    const getLastTime = (r: Routine) => {
+      if (!r.lastPerformedAt) return 0;
+      const t = new Date(r.lastPerformedAt).getTime();
+      return Number.isNaN(t) ? 0 : t;
+    };
+    let oldestIdx = 0;
+    let oldestTime = getLastTime(routines[0]);
+    for (let i = 1; i < routines.length; i++) {
+      const t = getLastTime(routines[i]);
+      if (t < oldestTime) {
+        oldestTime = t;
+        oldestIdx = i;
+      }
+    }
+    return {
+      heroRoutine: routines[oldestIdx],
+      secondaryRoutines: routines.filter((_, idx) => idx !== oldestIdx),
+    };
+  }, [routines]);
 
   return (
     <div className="flex min-h-[100dvh] flex-col px-4 pt-safe pb-tabbar">
@@ -378,20 +401,19 @@ export function WorkoutView({
                     type="button"
                     onClick={() => {
                       triggerHaptic(7);
-                      setEditingRoutine(null);
-                      setEditorOpen(true);
+                      onStartFreeWorkout();
                     }}
                     className="flex flex-col items-start gap-2 rounded-[16px] bg-[#141414] p-3.5 text-left transition-colors active:scale-[0.97] hover:bg-[#1c1c1e]"
                   >
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1c1c1e] text-[#94a3b8]">
-                      <Plus className="h-4 w-4" strokeWidth={2.2} />
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1c1c1e] text-[#30d158]">
+                      <Play className="h-4 w-4 fill-current" />
                     </span>
                     <div>
                       <p className="text-[13.5px] font-bold tracking-[-0.015em] text-white">
                         Libre
                       </p>
                       <p className="text-[11px] font-medium text-[#8e8e93]">
-                        Nueva
+                        1 sola vez
                       </p>
                     </div>
                   </button>
