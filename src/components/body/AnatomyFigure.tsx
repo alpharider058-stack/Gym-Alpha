@@ -253,7 +253,7 @@ export function AnatomyFigure({
       )}
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 h-full w-full transition-opacity duration-150 will-change-[opacity]"
+        className="absolute inset-0 h-full w-full transition-opacity duration-300 ease-out will-change-[opacity]"
         style={{ opacity: ready ? 1 : 0 }}
         aria-hidden="true"
       />

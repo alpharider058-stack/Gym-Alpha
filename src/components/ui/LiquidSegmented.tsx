@@ -79,12 +79,12 @@ export function LiquidSegmented<T extends string>({
       s.last = now;
       const down = s.pointer !== null;
       const goal = down || Math.abs(s.tx - s.x) > 6 ? 1 : 0;
-      const stiff = down ? 600 : 260, damp = down ? 42 : 24;
+      const stiff = down ? 420 : 180, damp = down ? 38 : 22;
       s.v += ((s.tx - s.x) * stiff - s.v * damp) * dt;
       s.x += s.v * dt;
-      s.vw += ((s.tw - s.w) * 300 - s.vw * 28) * dt;
+      s.vw += ((s.tw - s.w) * 210 - s.vw * 26) * dt;
       s.w += s.vw * dt;
-      s.vk += ((goal - s.k) * 380 - s.vk * 24) * dt;
+      s.vk += ((goal - s.k) * 260 - s.vk * 22) * dt;
       s.k += s.vk * dt;
       const done = !down && Math.abs(s.tx - s.x) < 0.3 && Math.abs(s.v) < 3 && Math.abs(s.tw - s.w) < 0.3 && Math.abs(s.k) < 0.005 && Math.abs(s.vk) < 0.05;
       if (done) { s.x = s.tx; s.w = s.tw; s.v = s.vw = s.k = s.vk = 0; }

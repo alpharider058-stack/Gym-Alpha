@@ -90,9 +90,9 @@ export function TabBar({ activeTab, onChange, hasActiveWorkout = false, hiddenBy
       s.last = now;
       const down = s.pointer !== null;
       const goal = down || Math.abs(s.target - s.x) > 6 ? 1 : 0;
-      s.v += ((s.target - s.x) * (down ? 600 : 260) - s.v * (down ? 42 : 24)) * dt;
+      s.v += ((s.target - s.x) * (down ? 420 : 180) - s.v * (down ? 38 : 22)) * dt;
       s.x += s.v * dt;
-      s.vk += ((goal - s.k) * 380 - s.vk * 24) * dt;
+      s.vk += ((goal - s.k) * 260 - s.vk * 22) * dt;
       s.k += s.vk * dt;
       const done = !down && Math.abs(s.target - s.x) < 0.3 && Math.abs(s.v) < 3 && Math.abs(s.k) < 0.005 && Math.abs(s.vk) < 0.05;
       if (done) { s.x = s.target; s.v = s.k = s.vk = 0; }
@@ -185,7 +185,7 @@ export function TabBar({ activeTab, onChange, hasActiveWorkout = false, hiddenBy
   return (
     <div
       aria-hidden={hiddenByKeyboard || undefined}
-      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-[transform,opacity] duration-150 ease-out ${
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         hiddenByKeyboard
           ? "translate-y-[130%] opacity-0"
           : "translate-y-0 opacity-100"

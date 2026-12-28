@@ -372,7 +372,7 @@ export function RangesView({
               animate={{
                 width: `${globalRank.score > 0 ? Math.max(5, Math.round(globalRank.progress * 100)) : 0}%`,
               }}
-              transition={{ type: "spring", stiffness: 220, damping: 26 }}
+              transition={{ type: "spring", stiffness: 120, damping: 24, mass: 1 }}
             >
               {globalRank.rank !== "sin_rango" && (
                 <span
@@ -396,7 +396,7 @@ export function RangesView({
 
       {/* Centerpiece Anatomical Body Map + View Toggle */}
       <section className="relative flex flex-col items-center justify-center py-4">
-        <div className="mb-2 flex w-full items-center justify-end px-0.5">
+        <div className="mb-3 flex w-full items-center justify-center px-0.5">
           <LiquidSegmented
             label="Vista del cuerpo"
             itemClass="min-h-[30px] px-3.5 text-[11.5px]"
@@ -413,32 +413,60 @@ export function RangesView({
             setView((v) => (v === "front" ? "back" : "front"));
           }}
           aria-label={view === "front" ? "Ver vista trasera" : "Ver vista frontal"}
-          className="absolute top-14 right-0 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-[#1c1c1e] text-white shadow-lg transition-transform active:scale-92"
+          className="absolute top-14 right-0 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-[#1c1c1e] text-white shadow-lg transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-92"
         >
           <RotateCcw className="h-4 w-4" strokeWidth={2} />
         </button>
 
         <div
-          className="flex w-full max-w-[308px] items-center justify-center"
-          style={{ perspective: 900, minHeight: "390px" }}
+          className="relative mx-auto flex h-[min(500px,60dvh)] w-full max-w-[308px] items-center justify-center"
+          style={{ perspective: 1200 }}
         >
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={view}
-              initial={{ opacity: 0.25, rotateY: view === "front" ? -18 : 18, scale: 0.97 }}
-              animate={{ opacity: 1, rotateY: 0, scale: 1 }}
-              exit={{ opacity: 0.25, rotateY: view === "front" ? 18 : -18, scale: 0.97 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full"
+          <motion.div
+            animate={{
+              rotateY: view === "front" ? 0 : 180,
+              scale: [1, 0.96, 1],
+            }}
+            transition={{
+              rotateY: { duration: 0.68, ease: [0.22, 1, 0.36, 1] },
+              scale: { duration: 0.68, ease: [0.22, 1, 0.36, 1] },
+            }}
+            className="relative h-full w-full"
+            style={{ transformStyle: "preserve-3d" }}
+          >
+            <div
+              className="absolute inset-0 flex items-center justify-center"
+              style={{
+                backfaceVisibility: "hidden",
+                WebkitBackfaceVisibility: "hidden",
+                pointerEvents: view === "front" ? "auto" : "none",
+              }}
             >
               <BodyMapSvg
-                view={view}
+                view="front"
                 statuses={muscleStatuses}
                 selectedMuscle={selectedMuscle}
                 onSelectMuscle={(id) => setSelectedMuscle(id)}
               />
-            </motion.div>
-          </AnimatePresence>
+            </div>
+
+            <div
+              className="absolute inset-0 flex items-center justify-center"
+              style={{
+                backfaceVisibility: "hidden",
+                WebkitBackfaceVisibility: "hidden",
+                transform: "rotateY(180deg)",
+                pointerEvents: view === "back" ? "auto" : "none",
+              }}
+            >
+              <BodyMapSvg
+                view="back"
+                statuses={muscleStatuses}
+                selectedMuscle={selectedMuscle}
+                onSelectMuscle={(id) => setSelectedMuscle(id)}
+              />
+            </div>
+          </motion.div>
         </div>
       </section>
 
@@ -518,7 +546,7 @@ export function RangesView({
                     </div>
                     <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-black/50">
                       <div
-                        className="h-full rounded-full transition-all duration-300"
+                        className="h-full rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                         style={{
                           width: `${isUnranked ? 0 : Math.max(6, mPct)}%`,
                           background: isUnranked
@@ -578,7 +606,7 @@ export function RangesView({
                     </p>
                     <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-black/50">
                       <div
-                        className="h-full rounded-full transition-all duration-300"
+                        className="h-full rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                         style={{
                           width: `${isUnranked ? 0 : Math.max(6, gPct)}%`,
                           background: isUnranked
@@ -591,7 +619,7 @@ export function RangesView({
                   <div className="flex shrink-0 items-center gap-1.5">
                     <RankBadge rank={groupRank} size={32} />
                     <ChevronDown
-                      className={`h-4 w-4 text-[#a1a1aa] transition-transform duration-200 ${
+                      className={`h-4 w-4 text-[#a1a1aa] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                         isOpen ? "rotate-180" : ""
                       }`}
                     />
@@ -604,7 +632,7 @@ export function RangesView({
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: "auto", opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                      transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
                       className="space-y-1.5 overflow-hidden pl-3"
                     >
                       {group.muscles.map((mId) => {

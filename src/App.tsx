@@ -334,7 +334,7 @@ export function App() {
               initial={{ opacity: 0, y: -16, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -12, scale: 0.96 }}
-              transition={{ type: "spring", stiffness: 420, damping: 32 }}
+              transition={{ type: "spring", stiffness: 260, damping: 28, mass: 0.9 }}
               className="pointer-events-none fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] z-[80] flex justify-center px-4"
             >
               <div className="glass-chrome rounded-full px-4 py-2 text-[13px] font-medium text-[#f5f5f7] shadow-lg">

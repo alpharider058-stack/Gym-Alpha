@@ -90,7 +90,7 @@ export function BottomSheet({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             onClick={onClose}
           />
 
@@ -109,9 +109,9 @@ export function BottomSheet({
             exit={{ y: "100%" }}
             transition={{
               type: "spring",
-              damping: 34,
-              stiffness: 380,
-              mass: 0.85,
+              damping: 32,
+              stiffness: 260,
+              mass: 1,
             }}
             className={`relative z-10 flex w-full max-w-[440px] ${maxHeightClass} flex-col overflow-hidden rounded-t-[28px] border-t border-white/[0.08] bg-[#121214] text-[#f5f5f7] shadow-[0_-20px_56px_rgba(0,0,0,0.85)] outline-none`}
           >

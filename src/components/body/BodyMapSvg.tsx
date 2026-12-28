@@ -39,7 +39,7 @@ export function BodyMapSvg({ view, statuses, selectedMuscle, onSelectMuscle }: B
   const visible = view === "front" ? FRONT_MUSCLES : BACK_MUSCLES;
 
   return (
-    <div className="relative mx-auto flex justify-center">
+    <div className="relative mx-auto flex w-full items-center justify-center">
       <AnatomyFigure
         view={view}
         fills={fills}
