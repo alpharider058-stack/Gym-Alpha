@@ -431,6 +431,9 @@ export function computeGlobalRank(statuses: Record<MuscleId, MuscleStatus>): {
   };
 }
 
+/** How much a secondary muscle counts compared with the exercise's target muscle. */
+export const SECONDARY_SHARE = 0.35;
+
 export function computeAllMuscleStatuses(
   workouts: WorkoutSession[],
   bodyWeightKg: number,
@@ -445,7 +448,7 @@ export function computeAllMuscleStatuses(
       bestSetReps: number;
       bestE1rm: number;
       totalSets: number;
-      trainedDays: Set<string>;
+      trainedDays: Map<string, number>;
       lastTrainedAt: string | null;
       lastExerciseName: string | null;
       lastSessionWeightKg: number | null;
@@ -460,7 +463,7 @@ export function computeAllMuscleStatuses(
       bestSetReps: 0,
       bestE1rm: 0,
       totalSets: 0,
-      trainedDays: new Set<string>(),
+      trainedDays: new Map<string, number>(),
       lastTrainedAt: null,
       lastExerciseName: null,
       lastSessionWeightKg: null,
@@ -482,13 +485,13 @@ export function computeAllMuscleStatuses(
         sessionVol > 0 ? sessionVol : validSets.reduce((sum, s) => sum + safeBw * 0.45 * s.reps, 0);
       const topWeight = Math.max(...validSets.map((s) => s.weightKg));
 
-      const apply = (muscleId: MuscleId, weightFactor: number) => {
+      const apply = (muscleId: MuscleId, weightFactor: number, dayShare = 1) => {
         const bucket = acc[muscleId];
         if (!bucket) return;
         bucket.totalVolumeKg += effectiveVol * weightFactor;
         bucket.weightedVolume += effectiveVol * weightFactor;
         bucket.totalSets += validSets.length * weightFactor;
-        bucket.trainedDays.add(dayKey);
+        bucket.trainedDays.set(dayKey, Math.max(dayShare, bucket.trainedDays.get(dayKey) ?? 0));
 
         if (!bucket.lastTrainedAt) {
           bucket.lastTrainedAt = session.completedAt;
@@ -502,16 +505,21 @@ export function computeAllMuscleStatuses(
           if (e1rm * weightFactor > bucket.bestE1rm) {
             bucket.bestE1rm = e1rm * weightFactor;
           }
-          if (weightFactor === 1 && s.weightKg > bucket.bestSetWeightKg) {
+          if (dayShare === 1 && s.weightKg > bucket.bestSetWeightKg) {
             bucket.bestSetWeightKg = s.weightKg;
             bucket.bestSetReps = s.reps;
           }
         }
       };
 
-      apply(ex.primaryMuscle, 1);
-      for (const sec of ex.secondaryMuscles) {
-        if (sec !== ex.primaryMuscle) apply(sec, 0.38);
+      // The catalog wins over the copy saved with the session, so old workouts are recalculated too.
+      const def = EXERCISES.find((e) => e.id === ex.exerciseId) ?? ex;
+      apply(def.primaryMuscle, 1);
+      for (const sec of def.secondaryMuscles) {
+        // Scaled by both muscles' scoreScale so a secondary never climbs more than the target.
+        if (sec !== def.primaryMuscle) {
+          apply(sec, SECONDARY_SHARE * Math.min(1.5, MUSCLES[sec].scoreScale / MUSCLES[def.primaryMuscle].scoreScale), SECONDARY_SHARE);
+        }
       }
     }
   }
@@ -521,7 +529,7 @@ export function computeAllMuscleStatuses(
   for (const def of MUSCLE_LIST) {
     const b = acc[def.id];
     const scaledBw = safeBw * def.scoreScale;
-    const days = b.trainedDays.size;
+    const days = [...b.trainedDays.values()].reduce((a, v) => a + v, 0);
     // Strength (weight × reps via E1RM) + diminishing-returns progression for volume & days trained
     const strengthScore = b.bestE1rm > 0 ? (b.bestE1rm / scaledBw) * 38 : 0;
     const consistencyScore = days > 0 ? Math.log1p(days * 0.45) * 12 : 0;

@@ -17,12 +17,14 @@ import {
 import { RankBadge } from "@/components/ranks/RankBadge";
 import { LiquidSegmented } from "@/components/ui/LiquidSegmented";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { MuscleCrop } from "@/components/ranks/MuscleCrop";
 import { EXERCISES, EXERCISE_MAP } from "@/data/exercises";
 import {
   MUSCLES,
   MUSCLE_LIST,
   RANK_META,
   computeAllExerciseRanksMap,
+ SECONDARY_SHARE,
 } from "@/data/muscles";
 import { useHorizontalScroll } from "@/hooks/useHorizontalScroll";
 import { pickRoutineCover } from "@/store/useGymStore";
@@ -117,6 +119,26 @@ export function WorkoutView({
       if (ex) set.add(MUSCLES[ex.primaryMuscle].name);
     }
     return Array.from(set).slice(0, 4);
+  };
+
+  /** Share of the routine's work per muscle: sets count fully for the target, partly for secondaries. */
+  const getRoutineShares = (routine: Routine) => {
+    const load = new Map<MuscleId, number>();
+    for (const re of routine.exercises) {
+      const ex = EXERCISE_MAP[re.exerciseId];
+      if (!ex) continue;
+      const add = (m: MuscleId, v: number) => load.set(m, (load.get(m) ?? 0) + v);
+      add(ex.primaryMuscle, re.targetSets);
+      for (const s of ex.secondaryMuscles) add(s, re.targetSets * SECONDARY_SHARE);
+    }
+    const total = [...load.values()].reduce((a, b) => a + b, 0);
+    const rows = [...load].map(([id, v]) => ({ id, exact: (v / total) * 100, pct: Math.floor((v / total) * 100) }));
+    // Largest remainder, so the shown numbers add up to exactly 100
+    let left = total ? 100 - rows.reduce((a, r) => a + r.pct, 0) : 0;
+    for (const r of [...rows].sort((a, b) => (b.exact % 1) - (a.exact % 1))) {
+      if (left-- > 0) r.pct += 1;
+    }
+    return rows.sort((a, b) => b.exact - a.exact);
   };
 
   const exerciseRanksMap = useMemo(
@@ -719,7 +741,7 @@ export function WorkoutView({
       >
         {inspectingRoutine && (() => {
           const stats = getRoutineStats(inspectingRoutine);
-          const muscles = getRoutineMuscles(inspectingRoutine);
+          const shares = getRoutineShares(inspectingRoutine);
           const coverSrc =
             inspectingRoutine.coverImage || pickRoutineCover(inspectingRoutine.exercises);
 
@@ -792,18 +814,22 @@ export function WorkoutView({
                 </div>
               </div>
 
-              {/* Targeted Muscles Pills */}
-              {muscles.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {muscles.map((m) => (
-                    <span
-                      key={m}
-                      className="rounded-full bg-white/[0.07] px-3 py-1 text-[11.5px] font-semibold text-[#e4e4e7]"
+              {/* Share of the work per muscle */}
+              {shares.length > 0 && (
+                <ul className="grid grid-cols-2 gap-2">
+                  {shares.map((m) => (
+                    <li
+                      key={m.id}
+                      className="flex items-center gap-2.5 rounded-[16px] bg-[#18181c] p-2 ring-1 ring-inset ring-white/[0.06]"
                     >
-                      {m}
-                    </span>
+                      <MuscleCrop muscle={m.id} />
+                      <div className="min-w-0">
+                        <p className="tabular-nums text-[16px] font-bold text-[#4fb0ff]">{m.pct}%</p>
+                        <p className="truncate text-[11.5px] font-medium text-[#a1a1aa]">{MUSCLES[m.id].name}</p>
+                      </div>
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
 
               {/* Full Exercise Breakdown List */}

@@ -380,3 +380,12 @@ input[type="number"] {
 
 /* The intro drop sits on pure black, so it needs a brighter body than the bar */
 .liquid-glass-bar.intro-drop { background: rgba(62, 62, 70, 0.62); }
+
+/* Intro athlete */
+.ath-enter { animation: ath-in 420ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+@keyframes ath-in { from { transform: translateY(16px) scale(0.96); opacity: 0; } }
+.ath-curl { transform-origin: 162px 262px; animation: ath-curl 950ms cubic-bezier(0.77, 0, 0.175, 1) 2; }
+@keyframes ath-curl { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(-112deg); } }
+.ath-sweat { transform-box: fill-box; transform-origin: center; animation: ath-sweat 500ms cubic-bezier(0.23, 1, 0.32, 1) 1.35s both; }
+@keyframes ath-sweat { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1.15); opacity: 1; } }
+.ath-enter svg { -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
