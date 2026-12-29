@@ -4,77 +4,127 @@ import { SplashAthlete } from "./SplashAthlete";
 // Lives in memory: plays on a cold start, not when the app returns from the background.
 let played = false;
 
-/** An athlete curls, a sweat drop falls and opens into the glass tab bar. Tap to skip. */
+// Timeline, in seconds
+const BEAD = 1.15; // a bead of sweat forms on the brow
+const ROLL = 1.55; // it runs down the face
+const HANG = 2.2; // it hangs from the chin and stretches
+const FALL = 2.55; // it lets go
+const HIT = 3.25; // it lands where the tab bar lives
+const FADE = 4.15;
+const END = 4.6;
+
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
+const mix = (a: number, b: number, p: number) => a + (b - a) * p;
+
+/** Teardrop centred on (x, y): radius r, with a tail of length `tail` above it. */
+const tear = (x: number, y: number, r: number, tail: number) =>
+  `M${x} ${y - r - tail}C${x + r * 0.18} ${y - r - tail * 0.45} ${x + r} ${y - r * 0.75} ${x + r} ${y}` +
+  `A${r} ${r} 0 1 1 ${x - r} ${y}C${x - r} ${y - r * 0.75} ${x - r * 0.18} ${y - r - tail * 0.45} ${x} ${y - r - tail}Z`;
+
+/** An athlete curls; one drop of sweat falls and spreads into the glass tab bar. Tap to skip. */
 export function IntroSplash() {
   const [show, setShow] = useState(
     () => !played && !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const rootRef = useRef<HTMLDivElement>(null);
-  const dropRef = useRef<HTMLDivElement>(null);
   const athleteRef = useRef<HTMLDivElement>(null);
-  const sweatRef = useRef<SVGCircleElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const dropRef = useRef<SVGPathElement>(null);
+  const shineRef = useRef<SVGEllipseElement>(null);
+  const barRef = useRef<SVGRectElement>(null);
+  const rippleRef = useRef<SVGEllipseElement>(null);
+  const beadsRef = useRef<SVGGElement>(null);
 
   useEffect(() => {
-    const root = rootRef.current, drop = dropRef.current;
-    if (!show || !root || !drop) return;
+    if (!show) return;
+    const root = rootRef.current!, figure = svgRef.current!, drop = dropRef.current!;
+    const shine = shineRef.current!, pill = barRef.current!, ripple = rippleRef.current!;
+    const beads = Array.from(beadsRef.current!.children) as SVGCircleElement[];
     const nav = document.querySelector('nav[aria-label="Navegación principal"]');
     if (!nav) {
       setShow(false);
       return;
     }
-    const bar = nav.getBoundingClientRect();
-    const W = root.clientWidth, H = root.clientHeight;
-    const barY = bar.top + bar.height / 2;
-    // spring = [position, speed, target, stiffness, damping]
-    const x = [W / 2, 0, W / 2, 90, 19];
-    const y = [0, 0, 0, 170, 19];
-    const w = [0, 0, 22, 220, 20];
-    const h = [0, 0, 30, 220, 18];
-    const DROP_AT = 1.9; // after two reps
-    let raf = 0, stage = 0, t0 = 0, last = 0;
+    const set = (el: Element, attrs: Record<string, number | string>) => {
+      for (const k in attrs) el.setAttribute(k, String(attrs[k]));
+    };
+    /** A point of the athlete's viewBox, in screen pixels. */
+    const at = (x: number, y: number) => {
+      const p = new DOMPoint(x, y).matrixTransform(figure.getScreenCTM()!);
+      return [p.x, p.y] as const;
+    };
+    let raf = 0, t0 = 0;
+    let chin: readonly [number, number] | null = null;
 
     const tick = (now: number) => {
-      if (!t0) t0 = last = now;
-      const dt = Math.min(0.032, (now - last) / 1000);
+      if (!t0) t0 = now;
       const t = (now - t0) / 1000;
-      last = now;
-      if (stage === 0 && t > DROP_AT) {
-        const from = sweatRef.current?.getBoundingClientRect();
-        x[0] = from ? from.left + from.width / 2 : W / 2;
-        y[0] = from ? from.top + from.height / 2 : H * 0.25;
-        y[2] = barY;
-        w[0] = 14;
-        h[0] = 20;
-        stage = 1;
-        if (sweatRef.current) sweatRef.current.style.opacity = "0";
+      const bar = nav.getBoundingClientRect();
+      const cx = bar.left + bar.width / 2, cy = bar.top + bar.height / 2;
+      let x = 0, y = 0, r = 0, tail = 0;
+
+      if (t >= BEAD && t < FALL) {
+        if (t < ROLL) {
+          [x, y] = at(217, 58);
+          r = 5 * clamp((t - BEAD) / (ROLL - BEAD));
+        } else if (t < HANG) {
+          // brow, nose, chin
+          const p = clamp((t - ROLL) / (HANG - ROLL));
+          const e = p * p * (3 - 2 * p);
+          [x, y] = e < 0.45
+            ? at(mix(217, 224, e / 0.45), mix(58, 80, e / 0.45))
+            : at(mix(224, 209, (e - 0.45) / 0.55), mix(80, 118, (e - 0.45) / 0.55));
+          r = 5 + e * 2;
+          tail = 5;
+        } else {
+          const p = clamp((t - HANG) / (FALL - HANG));
+          [x, y] = at(209, 118);
+          y += p * p * 14;
+          r = 7 + p * 3;
+          tail = 5 + p * p * 20;
+          chin = [x, y];
+        }
+      } else if (t >= FALL && t < HIT) {
+        const p = (t - FALL) / (HIT - FALL);
+        const g = p * p; // gravity
+        const from = chin ?? at(209, 118);
+        x = mix(from[0], cx, p * p * (3 - 2 * p));
+        y = mix(from[1], cy - 12, g);
+        r = mix(10, 17, p); // grows as it comes toward the viewer
+        tail = 6 + 34 * p;
       }
-      if (stage === 1 && y[0] > barY - 30) {
-        stage = 2;
-        w[2] = bar.width;
-        h[2] = bar.height;
-        w[1] += 500;
-        if (athleteRef.current) athleteRef.current.style.opacity = "0";
+
+      const visible = r > 0;
+      set(drop, { d: visible ? tear(x, y, r, tail) : "" });
+      set(shine, { cx: x - r * 0.38, cy: y - r * 0.2, rx: r * 0.2, ry: r * 0.36, opacity: visible ? 0.95 : 0 });
+
+      if (t >= FALL && athleteRef.current) athleteRef.current.style.opacity = "0";
+
+      if (t >= HIT) {
+        const s = t - HIT;
+        // Damped spring: overshoots the bar's size once, then settles
+        const spread = 1 - Math.exp(-5 * s) * Math.cos(6.5 * s);
+        const wobble = Math.exp(-6 * s) * Math.sin(18 * s);
+        const w = mix(52, bar.width, spread);
+        const h = mix(16, bar.height, clamp(s / 0.45)) * (1 + wobble * 0.22);
+        set(pill, { x: cx - w / 2, y: cy - h / 2, width: w, height: h, rx: h / 2, opacity: 1 });
+        const q = clamp(s / 0.6);
+        set(ripple, { cx, cy, rx: mix(20, bar.width * 0.72, 1 - (1 - q) ** 3), ry: mix(6, 54, 1 - (1 - q) ** 3), opacity: 0.5 * (1 - q) });
+        beads.forEach((bead, i) => {
+          // Splash: small beads jump out and fall back into the pool
+          const side = i % 2 ? 1 : -1;
+          const reach = 34 + i * 17, lift = 62 - i * 9;
+          const p = clamp(s / (0.46 + i * 0.03));
+          set(bead, { cx: cx + side * reach * p, cy: cy - 4 * lift * p * (1 - p), r: (5 - i * 0.7) * (1 - p * 0.5), opacity: p < 1 ? 0.9 : 0 });
+        });
       }
-      if (stage === 2 && t > DROP_AT + 1.1) {
-        stage = 3;
+
+      if (t >= FADE) {
         played = true;
         root.style.opacity = "0";
         root.style.pointerEvents = "none";
       }
-      if (stage > 0) {
-        for (const s of [x, y, w, h]) {
-          s[1] += ((s[2] - s[0]) * s[3] - s[1] * s[4]) * dt;
-          s[0] += s[1] * dt;
-        }
-      }
-      const stretch = stage === 1 ? Math.min(0.5, Math.abs(y[1]) / 2600) : 0;
-      const width = Math.max(0, w[0]) * (1 - stretch * 0.5);
-      const height = Math.max(0, h[0]) * (1 + stretch);
-      drop.style.width = `${width}px`;
-      drop.style.height = `${height}px`;
-      drop.style.transform = `translate(${x[0] - width / 2}px, ${y[0] - height / 2}px)`;
-      drop.style.opacity = stage === 0 ? "0" : "1";
-      if (t < DROP_AT + 1.55) raf = requestAnimationFrame(tick);
+      if (t < END) raf = requestAnimationFrame(tick);
       else setShow(false);
     };
     raf = requestAnimationFrame(tick);
@@ -88,17 +138,35 @@ export function IntroSplash() {
       ref={rootRef}
       aria-hidden="true"
       onClick={() => { played = true; setShow(false); }}
-      className="fixed inset-0 z-[100] bg-black transition-opacity duration-[400ms] ease-out"
+      className="fixed inset-0 z-[100] bg-black transition-opacity duration-[450ms] ease-out"
     >
       <div
         ref={athleteRef}
-        className="ath-enter absolute inset-x-0 top-[6dvh] mx-auto h-[min(68dvh,135vw)] w-full transition-opacity duration-300 ease-out"
+        className="ath-enter absolute inset-x-0 top-[6dvh] mx-auto h-[min(68dvh,135vw)] w-full transition-opacity duration-[600ms] ease-out"
       >
-        <SplashAthlete sweatRef={sweatRef} />
+        <SplashAthlete svgRef={svgRef} />
       </div>
-      <div ref={dropRef} className="intro-drop liquid-glass-bar absolute top-0 left-0 rounded-full opacity-0">
-        <div className="liquid-lens-shine" style={{ opacity: 1 }} />
-      </div>
+      <svg className="pointer-events-none absolute inset-0 h-full w-full">
+        <defs>
+          <linearGradient id="glass-body" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#fff" stopOpacity="0.34" />
+            <stop offset="0.5" stopColor="#fff" stopOpacity="0.1" />
+            <stop offset="1" stopColor="#fff" stopOpacity="0.26" />
+          </linearGradient>
+          <linearGradient id="glass-rim" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#fff" stopOpacity="0.95" />
+            <stop offset="0.5" stopColor="#fff" stopOpacity="0.2" />
+            <stop offset="1" stopColor="#fff" stopOpacity="0.8" />
+          </linearGradient>
+        </defs>
+        <ellipse ref={rippleRef} fill="none" stroke="#fff" strokeWidth="1.2" opacity="0" />
+        <rect ref={barRef} fill="url(#glass-body)" stroke="url(#glass-rim)" strokeWidth="1.4" opacity="0" />
+        <g ref={beadsRef} fill="url(#glass-body)" stroke="url(#glass-rim)">
+          {[0, 1, 2, 3].map((i) => <circle key={i} opacity="0" />)}
+        </g>
+        <path ref={dropRef} fill="url(#glass-body)" stroke="url(#glass-rim)" strokeWidth="1.4" />
+        <ellipse ref={shineRef} fill="#fff" opacity="0" />
+      </svg>
     </div>
   );
 }
