@@ -1,6 +1,6 @@
 import { EXERCISES } from "@/data/exercises";
 
-export const EXERCISE_GIF_VERSION = "hd2";
+export const EXERCISE_GIF_VERSION = "hd5";
 const LOCAL_GIF_CACHE_NAME = `forma-exercise-media-${EXERCISE_GIF_VERSION}`;
 const OLD_CACHE_PREFIX = "forma-exercise-";
 const MAX_WARM_BLOBS = 72;
@@ -142,7 +142,7 @@ export function preloadExerciseGifs(exerciseIds: string[]): void {
 }
 
 /**
- * Silently downloads all 157 exercise GIFs into the device's local CacheStorage
+ * Silently downloads all 277 exercise animations into the device's local CacheStorage
  * in small background batches so offline & instant playback works everywhere.
  */
 export function startBackgroundExerciseGifSync(): void {

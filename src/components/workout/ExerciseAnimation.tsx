@@ -50,7 +50,7 @@ export function ExerciseAnimation({
     }
   }
 
-  // Windowed IntersectionObserver for 157-item mobile catalog lists so WebKit stays fast
+  // Windowed IntersectionObserver for 277-item mobile catalog lists so WebKit stays fast
   useEffect(() => {
     if (shouldEagerLoad) {
       setInViewport(true);

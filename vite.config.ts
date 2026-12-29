@@ -52,9 +52,9 @@ export default defineConfig({
             urlPattern: /\/exercises\/.*\.(webp|gif)(\?.*)?$/i,
             handler: "CacheFirst",
             options: {
-              cacheName: "forma-exercise-media-hd2",
+              cacheName: "forma-exercise-media-hd5",
               expiration: {
-                maxEntries: 220,
+                maxEntries: 350,
                 maxAgeSeconds: 90 * 24 * 60 * 60,
               },
               cacheableResponse: {
