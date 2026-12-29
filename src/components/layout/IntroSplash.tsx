@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { SplashAthlete } from "./SplashAthlete";
 
 // Lives in memory: plays on a cold start, not when the app returns from the background.
 let played = false;
@@ -9,9 +8,9 @@ const BEAD = 1.15; // a bead of sweat forms on the brow
 const ROLL = 1.55; // it runs down the face
 const HANG = 2.2; // it hangs from the chin and stretches
 const FALL = 2.55; // it lets go
-const HIT = 3.25; // it lands where the tab bar lives
-const FADE = 4.15;
-const END = 4.6;
+const HIT = 3.5; // it lands where the tab bar lives
+const FADE = 4.45;
+const END = 4.9;
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const mix = (a: number, b: number, p: number) => a + (b - a) * p;
@@ -28,7 +27,6 @@ export function IntroSplash() {
   );
   const rootRef = useRef<HTMLDivElement>(null);
   const athleteRef = useRef<HTMLDivElement>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
   const dropRef = useRef<SVGPathElement>(null);
   const shineRef = useRef<SVGEllipseElement>(null);
   const barRef = useRef<SVGRectElement>(null);
@@ -37,7 +35,7 @@ export function IntroSplash() {
 
   useEffect(() => {
     if (!show) return;
-    const root = rootRef.current!, figure = svgRef.current!, drop = dropRef.current!;
+    const root = rootRef.current!, figure = athleteRef.current!, drop = dropRef.current!;
     const shine = shineRef.current!, pill = barRef.current!, ripple = rippleRef.current!;
     const beads = Array.from(beadsRef.current!.children) as SVGCircleElement[];
     const nav = document.querySelector('nav[aria-label="Navegación principal"]');
@@ -48,10 +46,10 @@ export function IntroSplash() {
     const set = (el: Element, attrs: Record<string, number | string>) => {
       for (const k in attrs) el.setAttribute(k, String(attrs[k]));
     };
-    /** A point of the athlete's viewBox, in screen pixels. */
+    /** A point of the 600×750 athlete frame, in screen pixels. */
     const at = (x: number, y: number) => {
-      const p = new DOMPoint(x, y).matrixTransform(figure.getScreenCTM()!);
-      return [p.x, p.y] as const;
+      const box = figure.getBoundingClientRect();
+      return [box.left + (x / 600) * box.width, box.top + (y / 750) * box.height] as const;
     };
     let raf = 0, t0 = 0;
     let chin: readonly [number, number] | null = null;
@@ -65,57 +63,61 @@ export function IntroSplash() {
 
       if (t >= BEAD && t < FALL) {
         if (t < ROLL) {
-          [x, y] = at(217, 58);
-          r = 5 * clamp((t - BEAD) / (ROLL - BEAD));
+          [x, y] = at(328, 72);
+          r = 7 * clamp((t - BEAD) / (ROLL - BEAD));
         } else if (t < HANG) {
           // brow, nose, chin
           const p = clamp((t - ROLL) / (HANG - ROLL));
           const e = p * p * (3 - 2 * p);
           [x, y] = e < 0.45
-            ? at(mix(217, 224, e / 0.45), mix(58, 80, e / 0.45))
-            : at(mix(224, 209, (e - 0.45) / 0.55), mix(80, 118, (e - 0.45) / 0.55));
-          r = 5 + e * 2;
+            ? at(mix(328, 343, e / 0.45), mix(72, 104, e / 0.45))
+            : at(mix(343, 326, (e - 0.45) / 0.55), mix(104, 142, (e - 0.45) / 0.55));
+          r = 7 + e * 2;
           tail = 5;
         } else {
           const p = clamp((t - HANG) / (FALL - HANG));
-          [x, y] = at(209, 118);
+          [x, y] = at(326, 142);
           y += p * p * 14;
-          r = 7 + p * 3;
-          tail = 5 + p * p * 20;
+          r = 9 + p * 3;
+          tail = 5 + p * p * 20; // carries over into the fall
           chin = [x, y];
         }
       } else if (t >= FALL && t < HIT) {
         const p = (t - FALL) / (HIT - FALL);
         const g = p * p; // gravity
-        const from = chin ?? at(209, 118);
-        x = mix(from[0], cx, p * p * (3 - 2 * p));
+        // Straight down from where it let go: same place, size and shape as the last hanging frame
+        const from = chin ?? at(326, 156);
+        x = from[0];
         y = mix(from[1], cy - 12, g);
-        r = mix(10, 17, p); // grows as it comes toward the viewer
-        tail = 6 + 34 * p;
+        r = mix(12, 17, p);
+        tail = mix(25, 32, p);
       }
 
       const visible = r > 0;
       set(drop, { d: visible ? tear(x, y, r, tail) : "" });
       set(shine, { cx: x - r * 0.38, cy: y - r * 0.2, rx: r * 0.2, ry: r * 0.36, opacity: visible ? 0.95 : 0 });
 
-      if (t >= FALL && athleteRef.current) athleteRef.current.style.opacity = "0";
+      // The athlete dims while the drop falls, and leaves once it lands
+      if (t >= FALL) figure.style.opacity = String(t < HIT ? 1 - 0.6 * clamp((t - FALL) / (HIT - FALL)) : 0.4 * (1 - clamp((t - HIT) / 0.35)));
 
       if (t >= HIT) {
         const s = t - HIT;
         // Damped spring: overshoots the bar's size once, then settles
         const spread = 1 - Math.exp(-5 * s) * Math.cos(6.5 * s);
         const wobble = Math.exp(-6 * s) * Math.sin(18 * s);
+        // Spreads from the point of impact and drifts to the centre as it widens
+        const mid = mix(chin?.[0] ?? cx, cx, clamp(spread));
         const w = mix(52, bar.width, spread);
         const h = mix(16, bar.height, clamp(s / 0.45)) * (1 + wobble * 0.22);
-        set(pill, { x: cx - w / 2, y: cy - h / 2, width: w, height: h, rx: h / 2, opacity: 1 });
+        set(pill, { x: mid - w / 2, y: cy - h / 2, width: w, height: h, rx: h / 2, opacity: 1 });
         const q = clamp(s / 0.6);
-        set(ripple, { cx, cy, rx: mix(20, bar.width * 0.72, 1 - (1 - q) ** 3), ry: mix(6, 54, 1 - (1 - q) ** 3), opacity: 0.5 * (1 - q) });
+        set(ripple, { cx: mid, cy, rx: mix(20, bar.width * 0.72, 1 - (1 - q) ** 3), ry: mix(6, 54, 1 - (1 - q) ** 3), opacity: 0.5 * (1 - q) });
         beads.forEach((bead, i) => {
           // Splash: small beads jump out and fall back into the pool
           const side = i % 2 ? 1 : -1;
           const reach = 34 + i * 17, lift = 62 - i * 9;
           const p = clamp(s / (0.46 + i * 0.03));
-          set(bead, { cx: cx + side * reach * p, cy: cy - 4 * lift * p * (1 - p), r: (5 - i * 0.7) * (1 - p * 0.5), opacity: p < 1 ? 0.9 : 0 });
+          set(bead, { cx: mid + side * reach * p, cy: cy - 4 * lift * p * (1 - p), r: (5 - i * 0.7) * (1 - p * 0.5), opacity: p < 1 ? 0.9 : 0 });
         });
       }
 
@@ -127,8 +129,19 @@ export function IntroSplash() {
       if (t < END) raf = requestAnimationFrame(tick);
       else setShow(false);
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    let cancelled = false;
+    // Start the clock once the athlete is on screen
+    void Promise.all(Array.from(figure.querySelectorAll("img"), (i) => i.decode()))
+      .catch(() => undefined)
+      .then(() => {
+      if (cancelled) return;
+      figure.classList.add("intro-ready");
+      raf = requestAnimationFrame(tick);
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+    };
   }, [show]);
 
   if (!show) return null;
@@ -140,11 +153,13 @@ export function IntroSplash() {
       onClick={() => { played = true; setShow(false); }}
       className="fixed inset-0 z-[100] bg-black transition-opacity duration-[450ms] ease-out"
     >
+      {/* Body and curling forearm are separate layers, so the arm really bends at the elbow */}
       <div
         ref={athleteRef}
-        className="ath-enter absolute inset-x-0 top-[6dvh] mx-auto h-[min(68dvh,135vw)] w-full transition-opacity duration-[600ms] ease-out"
+        className="intro-athlete absolute inset-x-0 top-[5dvh] mx-auto aspect-[4/5] w-[min(100vw,57dvh)]"
       >
-        <SplashAthlete svgRef={svgRef} />
+        <img src="/intro-body.webp" alt="" draggable={false} className="absolute inset-0 h-full w-full" />
+        <img src="/intro-arm.webp" alt="" draggable={false} className="intro-arm absolute inset-0 h-full w-full" />
       </div>
       <svg className="pointer-events-none absolute inset-0 h-full w-full">
         <defs>
@@ -164,7 +179,7 @@ export function IntroSplash() {
         <g ref={beadsRef} fill="url(#glass-body)" stroke="url(#glass-rim)">
           {[0, 1, 2, 3].map((i) => <circle key={i} opacity="0" />)}
         </g>
-        <path ref={dropRef} fill="url(#glass-body)" stroke="url(#glass-rim)" strokeWidth="1.4" />
+        <path ref={dropRef} style={{ filter: "drop-shadow(0 0 3px rgb(0 0 0 / 0.95))" }} fill="url(#glass-body)" stroke="url(#glass-rim)" strokeWidth="1.4" />
         <ellipse ref={shineRef} fill="#fff" opacity="0" />
       </svg>
     </div>
