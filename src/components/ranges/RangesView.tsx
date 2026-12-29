@@ -919,7 +919,7 @@ export function RangesView({
 
               <div
                 ref={exerciseCarouselRef}
-                className="no-scrollbar -mx-5 flex snap-x snap-mandatory cursor-grab gap-3 overflow-x-auto px-5 pb-1 active:cursor-grabbing"
+                className="no-scrollbar -mx-5 flex snap-x snap-mandatory scroll-px-5 cursor-grab gap-3 overflow-x-auto px-5 pb-1 active:cursor-grabbing"
               >
                 {selectedExercises.slice(0, 12).map((ex) => {
                   const exMeta = RANK_META[ex.rank];

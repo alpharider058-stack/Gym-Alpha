@@ -445,6 +445,7 @@ export function computeAllMuscleStatuses(
       bestSetReps: number;
       bestE1rm: number;
       totalSets: number;
+      trainedDays: Set<string>;
       lastTrainedAt: string | null;
       lastExerciseName: string | null;
       lastSessionWeightKg: number | null;
@@ -459,6 +460,7 @@ export function computeAllMuscleStatuses(
       bestSetReps: 0,
       bestE1rm: 0,
       totalSets: 0,
+      trainedDays: new Set<string>(),
       lastTrainedAt: null,
       lastExerciseName: null,
       lastSessionWeightKg: null,
@@ -470,6 +472,7 @@ export function computeAllMuscleStatuses(
   );
 
   for (const session of sorted) {
+    const dayKey = session.completedAt.slice(0, 10);
     for (const ex of session.exercises) {
       const validSets = ex.sets.filter((s) => s.reps > 0);
       if (validSets.length === 0) continue;
@@ -485,6 +488,7 @@ export function computeAllMuscleStatuses(
         bucket.totalVolumeKg += effectiveVol * weightFactor;
         bucket.weightedVolume += effectiveVol * weightFactor;
         bucket.totalSets += validSets.length * weightFactor;
+        bucket.trainedDays.add(dayKey);
 
         if (!bucket.lastTrainedAt) {
           bucket.lastTrainedAt = session.completedAt;
@@ -517,9 +521,13 @@ export function computeAllMuscleStatuses(
   for (const def of MUSCLE_LIST) {
     const b = acc[def.id];
     const scaledBw = safeBw * def.scoreScale;
-    const volumeScore = b.weightedVolume > 0 ? b.weightedVolume / (scaledBw * 1.15) : 0;
-    const strengthScore = b.bestE1rm > 0 ? (b.bestE1rm / scaledBw) * 40 : 0;
-    const score = Math.round(volumeScore + strengthScore);
+    const days = b.trainedDays.size;
+    // Strength (weight × reps via E1RM) + diminishing-returns progression for volume & days trained
+    const strengthScore = b.bestE1rm > 0 ? (b.bestE1rm / scaledBw) * 38 : 0;
+    const consistencyScore = days > 0 ? Math.log1p(days * 0.45) * 12 : 0;
+    const volumeScore =
+      b.weightedVolume > 0 ? Math.log1p(b.weightedVolume / (scaledBw * 18)) * 10 : 0;
+    const score = Math.round(strengthScore + consistencyScore + volumeScore);
     const { rank, nextRank, currentThreshold, nextThreshold, progress } = rankFromScore(score);
 
     result[def.id] = {
@@ -546,22 +554,53 @@ export function computeAllMuscleStatuses(
 function collectBestByExercise(
   workouts: WorkoutSession[],
   bodyWeightKg: number,
-): Map<string, { weight: number; reps: number; e1rm: number; totalSets: number }> {
+): Map<
+  string,
+  {
+    weight: number;
+    reps: number;
+    e1rm: number;
+    totalSets: number;
+    totalVolume: number;
+    trainedDays: Set<string>;
+  }
+> {
   const safeBw = Math.max(40, bodyWeightKg || 75);
-  const bestByEx = new Map<string, { weight: number; reps: number; e1rm: number; totalSets: number }>();
+  const bestByEx = new Map<
+    string,
+    {
+      weight: number;
+      reps: number;
+      e1rm: number;
+      totalSets: number;
+      totalVolume: number;
+      trainedDays: Set<string>;
+    }
+  >();
 
   for (const session of workouts) {
+    const dayKey = session.completedAt.slice(0, 10);
     for (const ex of session.exercises) {
       let entry = bestByEx.get(ex.exerciseId);
       for (const s of ex.sets) {
         if (s.reps <= 0) continue;
         const load = s.weightKg > 0 ? s.weightKg : safeBw * 0.45;
         const e1rm = load * (1 + s.reps / 30);
+        const setVol = load * s.reps;
         if (!entry) {
-          entry = { weight: s.weightKg, reps: s.reps, e1rm, totalSets: 1 };
+          entry = {
+            weight: s.weightKg,
+            reps: s.reps,
+            e1rm,
+            totalSets: 1,
+            totalVolume: setVol,
+            trainedDays: new Set<string>([dayKey]),
+          };
           bestByEx.set(ex.exerciseId, entry);
         } else {
           entry.totalSets += 1;
+          entry.totalVolume += setVol;
+          entry.trainedDays.add(dayKey);
           if (e1rm > entry.e1rm) {
             entry.weight = s.weightKg;
             entry.reps = s.reps;
@@ -576,12 +615,29 @@ function collectBestByExercise(
 
 function buildExerciseRankSummary(
   ex: { id: string; name: string; primaryMuscle: MuscleId },
-  best: { weight: number; reps: number; e1rm: number; totalSets: number } | undefined,
+  best:
+    | {
+        weight: number;
+        reps: number;
+        e1rm: number;
+        totalSets: number;
+        totalVolume: number;
+        trainedDays: Set<string>;
+      }
+    | undefined,
   bodyWeightKg: number,
 ): ExerciseRankSummary {
   const safeBw = Math.max(40, bodyWeightKg || 75);
-  const scale = MUSCLES[ex.primaryMuscle].scoreScale;
-  const score = best ? Math.round((best.e1rm / (safeBw * scale)) * 68) : 0;
+  const scaledBw = safeBw * MUSCLES[ex.primaryMuscle].scoreScale;
+  let score = 0;
+  if (best) {
+    const days = best.trainedDays.size;
+    // Same method as muscle rank, tuned slightly easier to rank up per exercise
+    const strengthScore = (best.e1rm / scaledBw) * 56;
+    const consistencyScore = Math.log1p(days * 0.65) * 16;
+    const volumeScore = Math.log1p(best.totalVolume / (scaledBw * 12)) * 11;
+    score = Math.round(strengthScore + consistencyScore + volumeScore);
+  }
   const { rank, nextRank, progress, currentThreshold, nextThreshold } = rankFromScore(score);
   return {
     exerciseId: ex.id,
